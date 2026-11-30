@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>光影修图室 · AI 智能后期</title>
+    <link rel="stylesheet" href="/static/studio.css" />
+    <script src="/static/studio.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">◐</span>
+        <div><strong>光影修图室</strong><span class="brand-sub"> · AI 智能后期</span></div>
+      </div>
+      <span id="photoInfo"></span>
+      <nav>
+        <div class="history">
+          <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>
+        </div>
+        <button id="apiOpen">接入 AI API</button><button id="proOpen" disabled>⚙ 专业模式</button
+        ><a href="/architecture" target="_blank" rel="noopener">架构流水线图 ↗</a>
+      </nav>
+    </header>
+    <input
+      id="file"
+      type="file"
+      accept=".jpg,.jpeg,.png,.webp,.tif,.tiff,.nef,.cr2,.cr3,.arw,.dng,.raf,.orf,.rw2"
+      hidden
+    />
+    <main id="welcome">
+      <section id="drop" aria-label="拖入照片">
+        <div class="hero-photo"></div>
+        <div class="upload-content">
+          <span class="drop-icon" aria-hidden="true">⇧</span>
+          <h1>拖入你的照片</h1>
+          <p>
+            手机 JPG / PNG、高清 TIFF 与相机 RAW<br /><small
+              >NEF · CR2 / CR3 · ARW · DNG · RAF · ORF · RW2</small
+            >
+          </p>
+          <button class="primary choose">选择照片 <span aria-hidden="true">↗</span></button>
+          <button id="backToPhoto" hidden>返回当前照片</button>
+        </div>
+      </section>
+      <section class="samples">
+        <h2>用样片试一试</h2>
+        <div class="sample-grid">
+          <button class="sample" data-demo="landscape">
+            <img src="/api/v2/samples/landscape.jpg" alt="逆光中的山与湖" /><span
+              >试修风光样片 <b>↗</b></span
+            >
+          </button>
+          <button class="sample" data-demo="portrait">
+            <img src="/api/v2/samples/portrait.jpg" alt="暖色棚拍侧光人像" /><span
+              >试修人像样片 <b>↗</b></span
+            >
+          </button>
+          <button class="sample" data-demo="commercial">
+            <img src="/api/v2/samples/commercial.jpg" alt="棚拍琥珀色香水瓶" /><span
+              >试修商业暗调样片 <b>↗</b></span
+            >
+          </button>
+        </div>
+      </section>
+    </main>
+    <main id="editor" hidden>
+      <div class="editor-head">
+        <div>
+          <h1 id="filename"></h1>
+          <p id="diagnosis"></p>
+        </div>
+        <button id="switch">换张照片 ↗</button>
+      </div>
+      <div class="workspace">
+        <section class="canvas-panel">
+          <div class="canvas-bar">
+            <span id="dimensions"></span>
+            <div class="segmented" id="views">
+              <button data-view="compare" aria-pressed="true">对比</button
+              ><button data-view="after">成片</button> <button data-view="before">原图</button
+              ><button data-view="detail">⌕ 100% 细节</button>
+            </div>
+          </div>
+          <div id="stage">
+            <div id="picture">
+              <img id="after" alt="成片" /><img id="before" alt="原图" />
+              <div id="divider"><i>‹ ›</i></div>
+              <input
+                id="split"
+                type="range"
+                min="0"
+                max="100"
+                value="50"
+                aria-label="原图与成片对比滑杆"
+              />
+              <span class="tag left">原图</span><span class="tag right">成片</span>
+            </div>
+          </div>
+          <div id="loupe" hidden>
+            <p>点击照片选择细节位置</p>
+            <div>
+              <figure>
+                <figcaption>原图 · 100%</figcaption>
+                <img id="detailBefore" alt="原图原尺寸细节" />
+              </figure>
+              <figure>
+                <figcaption>成片 · 100%</figcaption>
+                <img id="detailAfter" alt="成片原尺寸细节" />
+              </figure>
+            </div>
+          </div>
+          <div class="savebar">
+            <button class="primary" id="saveJpg">↓ 保存高清照片 (JPG)</button
+            ><button id="saveTiff">保存无损原片 (16-bit TIFF)</button>
+          </div>
+        </section>
+        <aside class="controls">
+          <section>
+            <h2>选个好看的风格</h2>
+            <div id="styles"></div>
+          </section>
+          <section>
+            <div class="section-title">
+              <h2>微调一下</h2>
+              <button id="reset" class="bare">恢复默认</button>
+            </div>
+            <div id="sliders"></div>
+          </section>
+          <section>
+            <h2>告诉 AI 你想怎么改</h2>
+            <form id="instruction">
+              <label class="sr" for="prompt">一句话微调</label
+              ><input id="prompt" maxlength="800" placeholder="比如，天空更蓝，人脸亮一点" /><button
+                aria-label="发送修图要求"
+              >
+                ↑
+              </button>
+            </form>
+            <div id="chips"></div>
+            <div id="change" hidden>
+              <strong>AI 刚才帮你改了什么</strong>
+              <p id="changeText"></p>
+              <button id="undoAI" class="bare">撤回这次修改</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <dialog id="apiDialog">
+      <form id="settings">
+        <div class="dialog-heading">
+          <h2>接入 AI API</h2>
+          <button type="button" class="close" aria-label="关闭">×</button>
+        </div>
+        <p>默认在本机修图。可连接 OpenAI 兼容服务或本机 Ollama。</p>
+        <label
+          >隐私模式<select id="privacy">
+            <option value="offline">纯本地 · 无需密钥</option>
+            <option value="stats_only">仅发统计 · 场景与直方图</option>
+            <option value="preview_768">允许发送去除 EXIF 的 768px 预览</option>
+          </select></label
+        >
+        <label
+          >Base URL<input type="url" id="baseUrl" value="http://localhost:11434/v1" required
+        /></label>
+        <label>模型名称<input id="model" value="llava" required /></label
+        ><label
+          >API Key<input
+            id="key"
+            type="password"
+            autocomplete="off"
+            placeholder="本地 Ollama 可留空"
+        /></label>
+        <label class="check"><input id="review" type="checkbox" />允许模型看一次修改后的预览</label
+        ><small>密钥仅保存在本次会话内存。联网时，文字指令和配方会随请求发送。</small>
+        <p id="probeResult" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" id="probe">测试连通性</button
+          ><button class="primary">保存设置</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="proDialog">
+      <div class="dialog-heading">
+        <h2>专业模式</h2>
+        <button class="close" aria-label="关闭">×</button>
+      </div>
+      <div id="proFields"></div>
+      <section>
+        <h3>显示色彩 LUT</h3>
+        <input type="file" accept=".cube" id="cube" /><button id="clearLut">移除 LUT</button>
+      </section>
+      <section>
+        <h3>图层诊断</h3>
+        <select id="layer"></select
+        ><img id="layerImage" alt="当前图层诊断" />
+      </section>
+      <section>
+        <h3>商业成片质检</h3>
+        <div id="qa"></div>
+      </section>
+      <details>
+        <summary>修改历史</summary>
+        <ol id="revisionList"></ol>
+      </details>
+    </dialog>
+    <div role="status" aria-live="polite" id="notice" hidden></div>
+  </body>
+</html>

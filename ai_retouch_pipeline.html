@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI 非破坏性电影级光影修图流水线</title>
+<style>
+:root{--ink:var(--foreground,CanvasText);--sub:var(--muted-foreground,GrayText);--line:var(--border,color-mix(in srgb,CanvasText 19%,Canvas));--paper:var(--card,Canvas);--tone:var(--secondary,color-mix(in srgb,CanvasText 6%,Canvas));--a:var(--chart-2,var(--info,Highlight));--b:var(--chart-4,var(--warning,Highlight));--ok:var(--success,var(--ink));--bad:var(--destructive,var(--ink));--mono:var(--font-mono,ui-monospace,monospace);--r:var(--radius,9px)}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:13px/1.48 var(--font-sans,"Microsoft YaHei",system-ui,sans-serif)}main{display:grid;gap:10px;min-width:0}button,input,summary{font:inherit}button,summary,input[type=range]{cursor:pointer}button{color:inherit}button:focus-visible,summary:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ring,Highlight);outline-offset:2px}.panel{padding:16px;border-radius:var(--r);border:1px solid var(--line);background:var(--paper);color:var(--card-foreground,var(--ink));min-width:0}
+h1,h2,h3,p,figure{margin:0}h1,h2{font-size:18px;letter-spacing:-.035em;font-weight:720}h3{font-size:14px}.sectionhead,.between,.legend,.fieldtitle{display:flex;align-items:center;justify-content:space-between;gap:8px}.meta,.mono,.code,output{font-family:var(--mono);font-variant-numeric:tabular-nums}.meta,.eyebrow,.quiet{color:var(--sub)}.meta,.eyebrow{font-size:10px;letter-spacing:.07em}.eyebrow{font-family:var(--mono);text-transform:uppercase}.sectionhead{margin-bottom:12px;flex-wrap:wrap}.rail{margin:0 calc(100% / 14);height:28px;position:relative;font:10px/1.3 var(--mono);color:var(--a)}.bypass{position:absolute;left:0;right:16.6667%;bottom:0;border:1px solid currentColor;border-bottom:0;height:11px;border-radius:4px 4px 0 0;text-align:center}.bypass span,.returns span{background:var(--paper);position:relative;top:-9px;padding:0 6px}.bypass:after,.tap:before{content:"";position:absolute;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0}.bypass:after{right:-3px;bottom:1px;transform:rotate(45deg)}.nodes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}.stage{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;min-height:62px;border:1px solid var(--line);border-radius:calc(var(--r) * .8);background:var(--tone);font-weight:650;line-height:1.3}.stage small{font:10px var(--mono);color:var(--sub)}.stage:not(:last-child):after{content:"›";position:absolute;left:calc(100% + 2px);top:35%;color:var(--sub);font:14px var(--mono)}.stage[aria-pressed=true]{color:var(--a);border-color:var(--a);background:color-mix(in srgb,var(--a) 10%,var(--paper));box-shadow:inset 0 -2px var(--a)}.stage[aria-pressed=true] small{color:inherit}.returns{position:absolute;top:0;left:50%;right:0;height:14px;border:1px dashed currentColor;border-top:0;text-align:center;color:var(--b);border-radius:0 0 3px 3px}.returns span{top:14px}.tap{position:absolute;top:0;bottom:0;border-left:1px dashed currentColor}.tap:before{top:1px;left:-3.5px;transform:rotate(225deg)}.tap:nth-child(1){left:-1px}.tap:nth-child(2){left:33.33%}.tap:nth-child(3){left:66.67%}.ends{display:flex;justify-content:space-between;color:var(--sub);font:10px var(--mono);margin-top:5px}.insHead{display:flex;gap:10px;align-items:center;margin-bottom:8px}.stageid{font:700 19px var(--mono);color:var(--a);border-right:1px solid var(--line);padding-right:10px}.inspect{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin-top:10px}.inspect>div{min-width:0}.key{font-size:11px;color:var(--sub);margin-bottom:3px}.code{font-size:11px;overflow-wrap:anywhere}.detailsBody{max-height:210px;overflow:auto;overscroll-behavior:contain;margin-top:7px}.detailsBody p{margin:5px 0}.detailsBody strong{color:var(--a)}details{border-top:1px solid var(--line);padding-top:7px;margin-top:8px}summary{font-size:12px;color:var(--sub)}.selects,.filter{display:flex;gap:5px;flex-wrap:wrap}.chip,.filter button{border:1px solid var(--line);border-radius:5px;background:transparent;font-size:12px;padding:4px 7px}.chip[aria-pressed=true],.filter button[aria-pressed=true]{background:var(--tone);border-color:var(--sub);font-weight:650}.chip:first-child[aria-pressed=true]{color:var(--ok);border-color:var(--ok)}.chip:not(:first-child)[aria-pressed=true]{color:var(--bad);border-color:var(--bad)}.plots,.sliders{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}.plots{margin:12px 0 8px}.plots figure{min-width:0}.fieldtitle{font-size:11px;color:var(--sub);margin-bottom:4px}.fieldtitle b{font:10px var(--mono);color:var(--a)}canvas{display:block;width:100%;height:184px;border-radius:5px}.chartbox{background:var(--tone)}.legend{justify-content:flex-start;gap:12px;color:var(--sub);font-size:10px;margin-top:4px}.legend i{display:inline-block;width:14px;border-top:2px solid var(--a);vertical-align:middle}.legend .dash{border-color:var(--b);border-top-style:dashed}.sliders{gap:16px}.sliders label{display:flex;justify-content:space-between;font-size:12px}.sliders output{color:var(--a)}input[type=range]{width:100%;accent-color:var(--a);margin:5px 0 0}.diag{margin-top:7px;padding-top:7px;border-top:1px solid var(--line);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.diag b{color:var(--ok)}.diag.bad b{color:var(--bad)}.diag span{font-size:11px;color:var(--sub)}.filter{align-items:center;margin-bottom:8px}.filter span{color:var(--sub);font-size:11px;margin-right:3px}.filter button{font:11px var(--mono);padding:3px 7px}.matrix{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}.rule{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;min-height:38px;gap:3px;border-top:1px solid var(--line);padding:4px 0}.rule .rid{font:10px var(--mono);color:var(--sub)}.rule b{font-size:12px}.rule small{display:block;font-size:10px;color:var(--sub);line-height:1.3}.rule .from{font:10px var(--mono);color:var(--a);white-space:nowrap}.rule[hidden]{display:none}.hint{color:var(--sub);font-size:11px;margin-top:7px}.eyebrow{display:block}.compact{font-size:12px}
+@media(max-width:520px){.detailsBody{max-height:126px}h1,h2{font-size:16px}.meta{font-size:9px}.nodes{gap:4px}.stage{padding:1px;min-height:53px;font-size:12px}.stage:not(:last-child):after{left:100%;font-size:8px}.insHead .eyebrow{font-size:9px}.panel{padding:16px}.inspect{gap:7px}.chip{font-size:11px;padding:3px 6px}.plots{grid-template-columns:1.08fr 1fr;gap:7px}.sliders{gap:10px}.fieldtitle{font-size:10px}.legend{gap:6px;font-size:9px}.matrix{column-gap:9px}.rule{grid-template-columns:1fr auto;position:relative}.rule .rid{display:none}.rule small{font-size:10px}.rule .from{font-size:9px}.rail{font-size:9px}.returns span{white-space:nowrap;padding:0 2px}.eyebrow{letter-spacing:.02em}.sectionhead{gap:3px}.sliders label{font-size:11px}.diag{gap:3px 6px}.key{font-size:10px}}
+</style></head><body><main>
+<section class="panel" aria-labelledby="flowtitle"><div class="sectionhead"><h1 id="flowtitle">电影级光影修图流水线</h1><span class="meta">32-BIT LINEAR → 16-BIT TIFF</span></div>
+<div class="rail"><div class="bypass"><span>只读高频纹理直通轨 · S0 → S5</span></div></div>
+<div class="nodes" id="nodes" aria-label="选择流水线阶段"></div>
+<div class="rail"><div class="returns"><i class="tap"></i><i class="tap"></i><i class="tap"></i><span>QA 回流 · S3 / S4 / S5</span></div></div>
+<div class="ends"><span>输入原图 ↗ S0</span><span>S6 通过 → 成品输出</span></div></section>
+<section class="panel" aria-label="节点架构详情检查器"><div class="insHead"><b class="stageid" id="stageid"></b><div><span class="eyebrow" id="inspectLabel"></span><h2 id="sname"></h2></div></div><p id="summary" class="compact"></p>
+<div class="inspect"><div><div class="key">算法 / 模型</div><div id="algo" class="compact"></div></div><div><div class="key">计算空间</div><div id="space" class="compact"></div></div><div><div class="key">输入契约</div><div class="code" id="ins"></div></div><div><div class="key">输出契约</div><div class="code" id="outs"></div></div></div>
+<details id="technical"><summary>工程约束、参数边界与数据类型</summary><div class="detailsBody" id="engineering" tabindex="0"></div></details>
+<details id="source"><summary id="clauseCount">原始提示词条款</summary><div class="detailsBody" id="quotes" tabindex="0"></div></details></section>
+<section class="panel" aria-labelledby="simtitle"><div class="sectionhead"><h2 id="simtitle">同轴互补光场模拟器</h2><span class="meta">EXPOSURE FIELD / EV</span></div>
+<div id="modes" class="selects" aria-label="光场模式"></div><div class="plots">
+<figure><figcaption class="fieldtitle">二维曝光场 <b>XY</b></figcaption><canvas id="field" aria-label="二维曝光场、主体轮廓与采样轴"></canvas><div class="legend">虚线为等投影采样线 · 轮廓为示意</div></figure>
+<figure><figcaption class="fieldtitle">中心剖面 <b>EV</b></figcaption><canvas id="curve" class="chartbox" aria-label="主轴与垂直轴曝光剖面"></canvas><div class="legend"><span><i></i> 主轴 u</span><span><i class="dash"></i> 横轴 u⊥</span></div></figure></div>
+<div class="sliders"><div><label for="angle">主光轴线 θ <output id="deg" for="angle"></output></label><input id="angle" type="range" min="0" max="360" value="0"></div><div><label for="feather">羽化过渡带宽度 <output id="pct" for="feather"></output></label><input id="feather" type="range" min="40" max="80" value="60"></div></div>
+<div class="diag" id="diag" aria-live="polite"><b id="verdict"></b><span id="numbers"></span></div></section>
+<section class="panel" aria-labelledby="qatitle"><div class="sectionhead"><h2 id="qatitle">红线自动拦截矩阵</h2><span class="meta" id="count"></span></div><div class="filter" id="filter"><span>前置防线</span></div><div class="matrix" id="matrix"></div><p class="hint">阈值为工程建议初值。疑似新增光源、投影或反射须对照原图复核。</p></section>
+</main>
+<span hidden id="probe"></span><script type="application/json" id="spec">
+{
+  "title": "AI 非破坏性电影级光影修图流水线",
+  "version": "1.0",
+  "architecture": "零重绘非破坏性线性光色后期架构",
+  "artifacts": {
+    "Source": "原始 RAW 或带 ICC 的 RGB 输入；固定 W×H、像素坐标与方向，解码方向仅在导入时统一。",
+    "Linear_RGB": "float32[H,W,3]，线性 sRGB / D65，保留浮点余量。",
+    "Base_LowFreq": "float32[H,W,3]，保边低通的线性 RGB，承载光色调整。",
+    "Texture_HighFreq": "float32[H,W,3]，有符号线性残差 Linear_RGB − Base_LowFreq，只读引用。",
+    "Original_Edge_Map": "float32[H,W] 梯度强度与法线方向配套的原始边缘参考；逐像素比对。",
+    "Masks": "float32[H,W,K]，主体、轮廓、真实高光、真实反射、地面、环境及材质软蒙版，取值 0–1。",
+    "Geometry": "深度 float32[H,W] 与相机坐标系单位法线 float32[H,W,3]，含有效性掩码。",
+    "LightPlan": "主光轴方位角、置信度、源图分位光比、暗部余量、灰雾估计及目标光比。",
+    "CleanBase": "float32[H,W,3]，校准、去灰后的低频底图。",
+    "CleanupMask": "float32[H,W]，仅记录已接受的微修补位置，供审计。",
+    "GlobalEV": "float32[H,W]，全画幅解析曝光增益，单位 EV，仅依赖主轴投影。",
+    "SculptEV": "float32[H,W]，主体内的有界低频残差曝光，保护区与主体外为零。",
+    "Candidate": "float32[H,W,3]，线性候选图，已合成低频与只读残差。",
+    "Proof16": "uint16[H,W,3]，含 sRGB ICC 的 16 位 TIFF 候选；仅门禁通过后交付。",
+    "Decision": "状态 pass / retry / review、失败条目、测量值、区域及回调参数。",
+    "Final16": "通过全部门禁的 Proof16；原图、蒙版与参数独立保留。"
+  },
+  "stages": [
+    {
+      "id": 0,
+      "name": "基线锁定",
+      "short": "基线",
+      "en": "Identity & Frequency Lock",
+      "summary": "固定像素坐标，在频率分离时保留一份可直接回注的原始残差。",
+      "algorithm": "RAW 解码 / ICC 变换、保边低通、带符号残差分解",
+      "space": "32-bit 线性 sRGB；OKLab 辅助诊断",
+      "inputs": [
+        "Source"
+      ],
+      "outputs": [
+        "Linear_RGB",
+        "Base_LowFreq",
+        "Texture_HighFreq",
+        "Original_Edge_Map"
+      ],
+      "constraints": [
+        "原图、坐标与边缘参考只读。禁止变形、裁切、缩放及重采样。",
+        "使用同一低通核计算底层与残差。恒等重组的最大绝对误差按输入尺度归一。",
+        "旧接口名 Original_Edge_Hash 对应本规范的 Original_Edge_Map；实际存储边缘参考图。"
+      ],
+      "parameters": [
+        {
+          "key": "radius",
+          "label": "低通半径",
+          "min": 0.3,
+          "max": 2,
+          "unit": "% 短边",
+          "default": 0.8
+        },
+        {
+          "key": "roundtrip",
+          "label": "恒等重组最大误差",
+          "min": 0,
+          "max": 0.000002,
+          "unit": "相对满量程",
+          "default": 0.000002
+        }
+      ],
+      "prompt_refs": [
+        "P01"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "光场解析",
+      "short": "解析",
+      "en": "Lighting & Spatial Analysis",
+      "summary": "从原有高光、阴影与空间关系推定主光方向，先标出必须保留的细节。",
+      "algorithm": "SAM 2 / BiRefNet、Depth Anything V2、相机空间表面法线估计、VLM 与低频亮度梯度投票",
+      "space": "线性 Y + OKLab L；模型仅作分析",
+      "inputs": [
+        "Linear_RGB",
+        "Original_Edge_Map"
+      ],
+      "outputs": [
+        "Masks",
+        "Geometry",
+        "LightPlan"
+      ],
+      "constraints": [
+        "记录原图 P90/P10 光比，排除镜面与黑边，以同一区域复测。",
+        "方向置信度不足时人工指定轴线；地面及反射掩码不确定则复核。深黑目标使用输出显示编码亮度。"
+      ],
+      "parameters": [
+        {
+          "key": "confidence",
+          "label": "方向置信度下限",
+          "min": 0.6,
+          "max": 1,
+          "unit": "概率",
+          "default": 0.75
+        },
+        {
+          "key": "black",
+          "label": "深暗区显示亮度目标",
+          "min": 2,
+          "max": 6,
+          "unit": "% 编码亮度",
+          "default": 4
+        },
+        {
+          "key": "contrast",
+          "label": "目标光比增量",
+          "min": 0.5,
+          "max": 2,
+          "unit": "EV",
+          "default": 1
+        }
+      ],
+      "prompt_refs": [
+        "P02",
+        "P12",
+        "P15"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "微清理与原色校准",
+      "short": "净色",
+      "en": "Micro-Cleanup & True Color",
+      "summary": "先保护物体与真实反射，再处理主体外细小干扰和底色雾灰。",
+      "algorithm": "微瑕疵检测、LaMa 可选低频局部修补、暗通道 veil 估计、白平衡与色度约束",
+      "space": "线性低频底图；OKLab 色相监测",
+      "inputs": [
+        "Base_LowFreq",
+        "Masks",
+        "LightPlan"
+      ],
+      "outputs": [
+        "CleanBase",
+        "CleanupMask"
+      ],
+      "constraints": [
+        "仅允许经确认的主体外微瑕疵，排除物体、轮廓、真实高光与反射；仅替换蒙版内低频。",
+        "修补默认关闭；若原始高频回注会带回干扰则保留并标记复核。白平衡取可信中性色，低置信时保持原值。"
+      ],
+      "parameters": [
+        {
+          "key": "repair",
+          "label": "修补总面积上限",
+          "min": 0,
+          "max": 0.1,
+          "unit": "% 画幅",
+          "default": 0
+        },
+        {
+          "key": "veil",
+          "label": "去灰强度",
+          "min": 0,
+          "max": 0.25,
+          "unit": "比例",
+          "default": 0.12
+        },
+        {
+          "key": "hue",
+          "label": "参考色相偏移上限",
+          "min": 0,
+          "max": 5,
+          "unit": "°",
+          "default": 3
+        }
+      ],
+      "prompt_refs": [
+        "P01",
+        "P14",
+        "P15"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "全局同轴互补光场",
+      "short": "同轴",
+      "en": "Global Coaxial Light Field",
+      "summary": "用一个投影坐标控制整幅曝光，同一等亮线上的增益处处相等。",
+      "algorithm": "主轴投影、单段 smoothstep、线性 RGB 乘性曝光",
+      "space": "32-bit 线性光 · 单通道 EV 场",
+      "inputs": [
+        "CleanBase",
+        "LightPlan"
+      ],
+      "outputs": [
+        "GlobalEV"
+      ],
+      "constraints": [
+        "u=(cos θ, sin θ)，图像 x 向右、y 向下。以四角投影范围归一化 t，过渡带以画面中心为中点。",
+        "E(t)=D+(B−D)smoothstep(a,b,t)，a=(1−w)/2，b=(1+w)/2。∂E/∂u⊥=0。亮暗平台各为单一连通区。",
+        "先审计解析增益场，再审计主体塑形后的低频增益；原始物体亮度差异应保留。"
+      ],
+      "parameters": [
+        {
+          "key": "theta",
+          "label": "主光方位",
+          "min": 0,
+          "max": 360,
+          "unit": "°",
+          "default": 0
+        },
+        {
+          "key": "width",
+          "label": "羽化带宽",
+          "min": 40,
+          "max": 80,
+          "unit": "% 投影跨度",
+          "default": 60
+        },
+        {
+          "key": "D",
+          "label": "暗侧曝光",
+          "min": -2.5,
+          "max": -0.5,
+          "unit": "EV",
+          "default": -1.6
+        },
+        {
+          "key": "B",
+          "label": "亮侧曝光",
+          "min": 0.25,
+          "max": 1.5,
+          "unit": "EV",
+          "default": 0.8
+        }
+      ],
+      "prompt_refs": [
+        "P02",
+        "P03",
+        "P04",
+        "P05",
+        "P06",
+        "P07",
+        "P08",
+        "P09",
+        "P14",
+        "P15"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "主体内部受限塑形",
+      "short": "塑形",
+      "en": "Axis-Constrained Sculpting",
+      "summary": "在同一光场内区分轮廓、高光、材质与非关键暗部。",
+      "algorithm": "法线与像平面主轴点积、深度与材质权重、局部 Dodge & Burn、连续性约束",
+      "space": "线性低频曝光残差；主体内软蒙版",
+      "inputs": [
+        "CleanBase",
+        "GlobalEV",
+        "Masks",
+        "Geometry",
+        "LightPlan"
+      ],
+      "outputs": [
+        "SculptEV"
+      ],
+      "constraints": [
+        "将 u 扩为相机坐标 (ux,uy,0) 后与法线点积。轮廓与真实反射保护、材质层次和非关键沉降分别加权。",
+        "主体外增益残差为零。补偿主体平均偏移，软化边界；逐步缩小局部幅度，直到最终增益场通过轴向、横向与边界审计。"
+      ],
+      "parameters": [
+        {
+          "key": "local",
+          "label": "局部残差上限",
+          "min": 0,
+          "max": 0.25,
+          "unit": "±EV",
+          "default": 0.18
+        },
+        {
+          "key": "bias",
+          "label": "主体平均残差绝对上限",
+          "min": 0,
+          "max": 0.03,
+          "unit": "EV",
+          "default": 0.03
+        }
+      ],
+      "prompt_refs": [
+        "P01",
+        "P03",
+        "P06",
+        "P07",
+        "P10",
+        "P11",
+        "P12",
+        "P14",
+        "P15"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "影调收束与纹理回注",
+      "short": "回注",
+      "en": "Tone & Re-Composition",
+      "summary": "压稳高光、收窄中间调，并以单位增益回注源图微纹理。",
+      "algorithm": "线性曝光合成、单调三段式曲线、平滑高光肩部、暗部低频色噪抑制",
+      "space": "32-bit 线性合成 → ICC 编码 → 16-bit TIFF",
+      "inputs": [
+        "CleanBase",
+        "GlobalEV",
+        "SculptEV",
+        "Texture_HighFreq",
+        "Masks",
+        "LightPlan"
+      ],
+      "outputs": [
+        "Candidate",
+        "Proof16"
+      ],
+      "constraints": [
+        "低频乘以 2^(GlobalEV+SculptEV)，先收束影调，再逐像素加回原始 RGB 残差。禁止锐化残差。",
+        "深暗目标仅用于选定非关键阴影。给原始残差预留输出色域与亮度余量。遇到裁切先回调低频参数。"
+      ],
+      "parameters": [
+        {
+          "key": "texture",
+          "label": "残差回注增益",
+          "min": 1,
+          "max": 1,
+          "unit": "×",
+          "default": 1
+        },
+        {
+          "key": "mid",
+          "label": "中间调区间收缩",
+          "min": 0,
+          "max": 20,
+          "unit": "%",
+          "default": 10
+        },
+        {
+          "key": "clip",
+          "label": "新增裁切面积上限",
+          "min": 0,
+          "max": 0.1,
+          "unit": "% 画幅",
+          "default": 0.05
+        }
+      ],
+      "prompt_refs": [
+        "P01",
+        "P02",
+        "P12",
+        "P13",
+        "P14",
+        "P15"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "红线质检与放行",
+      "short": "门禁",
+      "en": "QA Gate & Feedback",
+      "summary": "逐项记录 13 条红线的实测值，失败项携带区域与参数回到对应阶段。",
+      "algorithm": "结构与身份比对、同轴场审计、主体边界审计、影调与锐化审计",
+      "space": "原始与候选线性图 / EV 增益场 / 16 位输出校样",
+      "inputs": [
+        "Linear_RGB",
+        "Original_Edge_Map",
+        "Texture_HighFreq",
+        "Masks",
+        "Geometry",
+        "LightPlan",
+        "CleanBase",
+        "CleanupMask",
+        "GlobalEV",
+        "SculptEV",
+        "Candidate",
+        "Proof16"
+      ],
+      "outputs": [
+        "Decision",
+        "Final16"
+      ],
+      "constraints": [
+        "四组门禁及附加约束全部通过才交付。自动指标为筛查，来源不确定的光源、投影与反射须人工确认。",
+        "失败时保留指标、坐标与版本；逐次重算下游与全套 QA。上游蒙版、修补或身份异常转人工复核。"
+      ],
+      "parameters": [
+        {
+          "key": "retry",
+          "label": "每幅自动回调次数",
+          "min": 0,
+          "max": 3,
+          "unit": "次",
+          "default": 3
+        },
+        {
+          "key": "ssim",
+          "label": "结构 SSIM 下限",
+          "min": 0.98,
+          "max": 1,
+          "unit": "指数",
+          "default": 0.98
+        }
+      ],
+      "prompt_refs": [
+        "P01",
+        "P04",
+        "P06",
+        "P07",
+        "P09",
+        "P10",
+        "P11",
+        "P14",
+        "P15"
+      ]
+    }
+  ],
+  "prompt_mapping": [
+    {
+      "id": "P01",
+      "text": "严格保留原图主体身份、构图、透视、结构、材质、纹理及真实反射，仅通过光色、亮度、对比度与蒙版进行摄影后期，绝不重绘物体。",
+      "stages": [
+        0,
+        2,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "P02",
+      "text": "以顶级商业摄影标准，自适应分析原图光照与空间关系，主动采用更大胆、更深沉的明暗塑造，允许大面积暗部接近深黑，显著提高整体光比，但保留必要层次。",
+      "stages": [
+        1,
+        3,
+        5
+      ]
+    },
+    {
+      "id": "P03",
+      "text": "以大光影统领小光影，优先使用少量高强度、超大块羽化的方向性线性渐变。",
+      "stages": [
+        3,
+        4
+      ]
+    },
+    {
+      "id": "P04",
+      "text": "严格遵循同轴互补原则：整张画面只建立一条贯穿全局的主明暗轴线，主光方向形成连续、完整、宽阔的大面积亮部，亮度最高的一侧必须形成覆盖整个对应方向的大面积连续亮区，而非仅在角落、边缘或局部形成一束亮光；亮部应沿整条明暗轴线的垂直方向充分铺展，保持同一明暗位置上的亮度整体一致，不得向两侧衰减形成聚光效果。",
+      "stages": [
+        3,
+        6
+      ]
+    },
+    {
+      "id": "P05",
+      "text": "反方向形成连续、完整、深沉的大面积暗部，两者之间仅通过一条超宽、平滑、自然的羽化过渡带衔接。",
+      "stages": [
+        3
+      ]
+    },
+    {
+      "id": "P06",
+      "text": "所有明暗变化必须沿同一轴线单向、连续、渐进地变化，同一轴线位置上的不同区域必须服从统一的亮度分布，不得出现横向收窄、局部亮度峰值或亮区面积不足。",
+      "stages": [
+        3,
+        4,
+        6
+      ]
+    },
+    {
+      "id": "P07",
+      "text": "不得出现独立亮区、局部聚光、环绕主体的亮圈或多个互不连贯的明暗区域。",
+      "stages": [
+        3,
+        4,
+        6
+      ]
+    },
+    {
+      "id": "P08",
+      "text": "亮部与暗部必须各自构成完整统一的大块面，而非多个局部蒙版拼接。",
+      "stages": [
+        3
+      ]
+    },
+    {
+      "id": "P09",
+      "text": "禁止夹光、交叉压暗及零碎分区。",
+      "stages": [
+        3,
+        6
+      ]
+    },
+    {
+      "id": "P10",
+      "text": "主体内部同样进行多区域塑形，不以整体提亮主体或机械暗角代替精细蒙版。",
+      "stages": [
+        4,
+        6
+      ]
+    },
+    {
+      "id": "P11",
+      "text": "主体与环境必须共同服从同一条全局明暗轴线，主体内部的精细塑形只能强化原有结构和材质层次，不得破坏整体光场的连续性，不得为了突出主体而单独提亮主体或压暗其周围环境。",
+      "stages": [
+        4,
+        6
+      ]
+    },
+    {
+      "id": "P12",
+      "text": "重点保护主体关键轮廓、高光及材质细节，非关键区域大胆沉入暗部。",
+      "stages": [
+        1,
+        4,
+        5
+      ]
+    },
+    {
+      "id": "P13",
+      "text": "亮部清透克制，暗部厚重纯净，中间调适度收缩，形成鲜明视觉张力。",
+      "stages": [
+        5
+      ]
+    },
+    {
+      "id": "P14",
+      "text": "禁止新增光源、无线性渐变感、地面反光、全局压暗、畸形光影、光照割裂感、投影、虚假反射、机械暗角、碎光斑、孤立聚光、HDR及过度锐化。",
+      "stages": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "P15",
+      "text": "智能清理、修补画面视觉干扰，原色去灰增强，最终呈现大面积深暗、高对比、局部通透、干净、强方向、强反差且自然真实的高级电影级摄影质感。",
+      "stages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "flow": {
+    "main": [
+      "Source",
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      "Final16"
+    ],
+    "bypass": {
+      "from": 0,
+      "to": 5,
+      "artifact": "Texture_HighFreq",
+      "access": "read_only"
+    },
+    "feedback": {
+      "from": 6,
+      "targets": [
+        3,
+        4,
+        5
+      ],
+      "max_retries": 3,
+      "on_limit": "review",
+      "release": "所有适用检查通过；未核实与不可测项转人工，不自动放行。"
+    }
+  },
+  "qa": {
+    "threshold_status": "项目建议初值，需按相机、素材和输出配置校准。此页面仅模拟曝光场，不执行真实照片验收。",
+    "modules": [
+      {
+        "id": "A",
+        "name": "结构与身份"
+      },
+      {
+        "id": "B",
+        "name": "同轴与横向一致性"
+      },
+      {
+        "id": "C",
+        "name": "主体边界"
+      },
+      {
+        "id": "D",
+        "name": "影调与锐化"
+      }
+    ],
+    "redlines": [
+      {
+        "id": "R01",
+        "name": "新增光源",
+        "defenses": [
+          2,
+          3
+        ],
+        "module": "A",
+        "label": "新增发光区",
+        "metric": "new_emitters",
+        "op": "==",
+        "value": 0,
+        "unit": "处",
+        "measurement": "源图与校样配准后，在新增高亮连通域中识别具有自发光边界的物体；疑似项人工核实。",
+        "feedback": {
+          "stage": 3,
+          "action": "降低亮侧曝光；复核原始高光保护区。"
+        }
+      },
+      {
+        "id": "R02",
+        "name": "无线性渐变感",
+        "defenses": [
+          3
+        ],
+        "module": "B",
+        "label": "轴向逆行量",
+        "metric": "max_reversal",
+        "op": "<=",
+        "value": 0.02,
+        "unit": "EV",
+        "measurement": "64 个等宽投影带的增益中位数，从暗向亮计算相邻带最大负差绝对值；解析场与塑形合成场均检查。",
+        "feedback": {
+          "stage": 3,
+          "action": "恢复单段单调曲线并拓宽羽化带。"
+        }
+      },
+      {
+        "id": "R03",
+        "name": "地面反光",
+        "defenses": [
+          2,
+          4
+        ],
+        "module": "A",
+        "label": "新增地面反光域",
+        "metric": "new_floor_reflections",
+        "op": "==",
+        "value": 0,
+        "unit": "处",
+        "measurement": "地面蒙版中对比源图真实反射轮廓，经局部曝光补偿后寻找新生反射结构。无地面须确认蒙版为空。",
+        "feedback": {
+          "stage": 4,
+          "action": "减小地面邻近主体的局部残差并复核保护蒙版。"
+        }
+      },
+      {
+        "id": "R04",
+        "name": "全局压暗",
+        "defenses": [
+          3,
+          5
+        ],
+        "module": "B",
+        "label": "正增益面积",
+        "metric": "positive_gain_fraction",
+        "op": ">=",
+        "value": 15,
+        "unit": "%",
+        "measurement": "全画幅最终低频亮度相对校准底图增加至少 0.1 EV 的像素比例。",
+        "feedback": {
+          "stage": 3,
+          "action": "提高亮侧平台并重算影调余量。"
+        }
+      },
+      {
+        "id": "R05",
+        "name": "畸形光影",
+        "defenses": [
+          3,
+          4
+        ],
+        "module": "A",
+        "label": "结构 SSIM",
+        "metric": "structure_ssim",
+        "op": ">=",
+        "value": 0.98,
+        "unit": "指数",
+        "measurement": "原图与校样经局部均值和方差归一后的亮度结构 SSIM，分别检验主体、环境及关键轮廓。",
+        "feedback": {
+          "stage": 4,
+          "action": "缩减材质塑形幅度并复核原始轮廓对齐。"
+        }
+      },
+      {
+        "id": "R06",
+        "name": "光照割裂感",
+        "defenses": [
+          3,
+          4
+        ],
+        "module": "C",
+        "label": "边界增益阶跃",
+        "metric": "boundary_step_p95",
+        "op": "<=",
+        "value": 0.12,
+        "unit": "EV",
+        "measurement": "沿主体轮廓法线成对采样内外各 3 px，减去全局场预期增益差，统计绝对残差差值 P95。",
+        "feedback": {
+          "stage": 4,
+          "action": "加宽轮廓保护带并降低局部幅度。"
+        }
+      },
+      {
+        "id": "R07",
+        "name": "投影",
+        "defenses": [
+          2,
+          3,
+          4
+        ],
+        "module": "A",
+        "label": "新增投影边缘",
+        "metric": "new_shadow_edges",
+        "op": "==",
+        "value": 0,
+        "unit": "处",
+        "measurement": "源图与候选的局部归一化边缘作差，复核低频暗域中新增的、有方向的投影边界。",
+        "feedback": {
+          "stage": 4,
+          "action": "回退局部沉降；无法解释的边缘转复核。"
+        }
+      },
+      {
+        "id": "R08",
+        "name": "虚假反射",
+        "defenses": [
+          2,
+          4,
+          5
+        ],
+        "module": "A",
+        "label": "新增镜像结构",
+        "metric": "new_reflection_pairs",
+        "op": "==",
+        "value": 0,
+        "unit": "处",
+        "measurement": "在材质及反射区核对成对结构和边缘位置；源图无匹配时标记候选，经复核确认。",
+        "feedback": {
+          "stage": 4,
+          "action": "撤销反射区塑形，核实源图匹配关系。"
+        }
+      },
+      {
+        "id": "R09",
+        "name": "机械暗角",
+        "defenses": [
+          3,
+          4
+        ],
+        "module": "B",
+        "label": "角区负残差",
+        "metric": "corner_deficit",
+        "op": "<=",
+        "value": 0.08,
+        "unit": "EV",
+        "measurement": "四角各取边长为短边 10% 的方区，计算相对同 t 全局场的负向曝光残差，取区域均值的最大值。",
+        "feedback": {
+          "stage": 3,
+          "action": "移除径向权重，用同轴曝光场重算。"
+        }
+      },
+      {
+        "id": "R10",
+        "name": "碎光斑",
+        "defenses": [
+          3,
+          4
+        ],
+        "module": "B",
+        "label": "额外亮块数",
+        "metric": "extra_bright_components",
+        "op": "==",
+        "value": 0,
+        "unit": "块",
+        "measurement": "将合成增益按全局 D、B 归一化，以 0.8 截取亮区，8 邻域统计与主亮区分离的连通块。",
+        "feedback": {
+          "stage": 4,
+          "action": "衰减局部塑形至亮区连通。"
+        }
+      },
+      {
+        "id": "R11",
+        "name": "孤立聚光",
+        "defenses": [
+          3,
+          4
+        ],
+        "module": "B",
+        "label": "横向增益离差",
+        "metric": "transverse_spread",
+        "op": "<=",
+        "value": 0.08,
+        "unit": "EV",
+        "measurement": "沿同一 t 线双线性取样，统计 P95−P05，取 64 条等投影线的最大值；忽略仅有一个采样点的端线。",
+        "feedback": {
+          "stage": 3,
+          "action": "去掉横向权重，恢复全幅等增益。"
+        }
+      },
+      {
+        "id": "R12",
+        "name": "HDR",
+        "defenses": [
+          2,
+          5
+        ],
+        "module": "D",
+        "label": "边缘新增光晕",
+        "metric": "halo_overshoot",
+        "op": "<=",
+        "value": 0.02,
+        "unit": "相对阶跃",
+        "measurement": "在原始强边缘两侧 2–12 px 比较经局部亮度匹配的过冲，按原始阶跃归一并取 P99。",
+        "feedback": {
+          "stage": 5,
+          "action": "放缓曲线肩部，降低去灰补偿并复核。"
+        }
+      },
+      {
+        "id": "R13",
+        "name": "过度锐化",
+        "defenses": [
+          5
+        ],
+        "module": "D",
+        "label": "高频能量比",
+        "metric": "hf_energy_ratio",
+        "op": "<=",
+        "value": 1.02,
+        "unit": "×",
+        "measurement": "比较候选减去已调低频与源图锁定残差的 RMS 能量；同时检查边缘振铃与单位增益回注。",
+        "feedback": {
+          "stage": 5,
+          "action": "恢复单位纹理增益，关闭输出锐化。"
+        }
+      }
+    ],
+    "additional_checks": [
+      {
+        "name": "原始边缘对齐",
+        "metric": "edge_distance_p95",
+        "op": "<=",
+        "value": 0.5,
+        "unit": "px",
+        "measurement": "对主体、关键轮廓与反射 ROI 的双向最近边缘距离取 P95，异常复核。"
+      },
+      {
+        "name": "亮暗各自连通",
+        "metric": "components_per_side",
+        "op": "==",
+        "value": 1,
+        "unit": "块/侧",
+        "measurement": "归一化增益大于等于 0.8 为亮区、小于等于 0.2 为暗区，各自检查 8 邻域。"
+      },
+      {
+        "name": "亮暗块面覆盖",
+        "metric": "min_lobe_coverage",
+        "op": ">=",
+        "value": 15,
+        "unit": "% 画幅/侧",
+        "measurement": "以上述阈值分区，亮暗两侧各自的总面积均须通过。"
+      },
+      {
+        "name": "全局场横向零衰减",
+        "metric": "global_cross_error",
+        "op": "<=",
+        "value": 0.00001,
+        "unit": "EV",
+        "measurement": "以解析函数在相同投影位置采样，全画幅横向最大增益差。"
+      },
+      {
+        "name": "主体提亮偏置",
+        "metric": "abs_mean_subject_residual",
+        "op": "<=",
+        "value": 0.03,
+        "unit": "EV",
+        "measurement": "主体内 SculptEV 的绝对平均偏移 |mean(SculptEV)|。"
+      },
+      {
+        "name": "主体外亮圈",
+        "metric": "outside_ring_residual_p95",
+        "op": "<=",
+        "value": 0.05,
+        "unit": "EV",
+        "measurement": "检测轮廓外侧 3–12 px 环带的增益对全局拟合曲线的绝对残差 P95。"
+      },
+      {
+        "name": "新增裁切",
+        "metric": "new_clip_fraction",
+        "op": "<=",
+        "value": 0.05,
+        "unit": "% 画幅",
+        "measurement": "比较源图与校样新出现的通道越界、黑白截断。"
+      },
+      {
+        "name": "纹理残差保真",
+        "metric": "hf_reconstruction_error",
+        "op": "<=",
+        "value": 0.000002,
+        "unit": "相对满量程",
+        "measurement": "ICC 编码前逐像素检测 Candidate − 调整后低频 − Texture_HighFreq。"
+      },
+      {
+        "name": "关键区层次",
+        "metric": "detail_span_retention",
+        "op": ">=",
+        "value": 0.75,
+        "unit": "×",
+        "measurement": "在原有细节可测的保护区，对局部亮度归一后的 P90−P10 范围与原图作比。"
+      },
+      {
+        "name": "光比提升",
+        "metric": "contrast_gain",
+        "op": ">=",
+        "value": 0.5,
+        "unit": "EV",
+        "measurement": "在 Stage 1 固定 ROI 比较候选与源图的 log2(P90/P10) 之差。"
+      }
+    ],
+    "measurement_contract": "图像轴、ROI、参照图与采样尺度固定；物体原有纹理与反射不计为新增异常。QA 记录指标名、阈值、实测值、坐标、有效像素数与状态。像素距离基于原分辨率。不可测或语义不明转人工。",
+    "retry_policy": "按失败项回调指定阶段，并重新执行所有依赖阶段和 QA；解析场合格而合成场失败时优先回调 Stage 4；影调后才失败时回调 Stage 5。若源自上游修补、标注或原图身份，停止自动回调并复核。"
+  }
+}
+</script><script>
+'use strict';
+const spec = JSON.parse(document.querySelector('#spec').textContent);
+const el = id => document.getElementById(id);
+function button(parent,text,fn,cls='') {
+  const b=document.createElement('button');
+  b.type='button'; b.className=cls; b.textContent=text; b.addEventListener('click',fn);
+  parent.append(b); return b;
+}
+function select(parent,index) {
+  [...parent.querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+}
+function para(parent,label,text) {
+  const p=document.createElement('p'), strong=document.createElement('strong');
+  strong.textContent=label+' '; p.append(strong,document.createTextNode(text)); parent.append(p);
+}
+function showStage(index) {
+  const s=spec.stages[index];
+  select(el('nodes'),index);
+  el('stageid').textContent='S'+index; el('inspectLabel').textContent='节点架构详情 / '+s.en;
+  el('sname').textContent=s.name; el('summary').textContent=s.summary;
+  for(const [id,value] of Object.entries({algo:s.algorithm,space:s.space,ins:s.inputs.join(' · '),outs:s.outputs.join(' · ')})) el(id).textContent=value;
+  const eng=el('engineering'),quotes=el('quotes');
+  eng.replaceChildren(); quotes.replaceChildren(); eng.scrollTop=quotes.scrollTop=0;
+  s.constraints.forEach(t=>para(eng,'约束',t));
+  s.parameters.forEach(p=>para(eng,p.label,p.min+' … '+p.max+' '+p.unit+'（建议 '+p.default+'）'));
+  [...s.inputs,...s.outputs].forEach(key=>para(eng,key,spec.artifacts[key]));
+  spec.prompt_mapping.filter(c=>c.stages.includes(index)).forEach(c=>para(quotes,c.id,c.text));
+  el('clauseCount').textContent='原始提示词条款（'+s.prompt_refs.length+'）';
+}
+spec.stages.forEach(s=>{
+  const b=button(el('nodes'),'',()=>showStage(s.id),'stage');
+  const n=document.createElement('small'); n.textContent='S'+s.id;
+  b.append(n,document.createTextNode(s.short)); b.setAttribute('aria-label','Stage '+s.id+' '+s.name);
+});
+showStage(3);
+const ops={'<=':'≤','>=':'≥','==':'='};
+const rows=spec.qa.redlines.map(r=>{
+  const row=document.createElement('div'); row.className='rule';
+  const id=document.createElement('span'), cell=document.createElement('div'),title=document.createElement('b'),detail=document.createElement('small'),def=document.createElement('span');
+  id.className='rid';id.textContent=r.id;title.textContent=r.name;
+  detail.textContent=r.label+' '+ops[r.op]+' '+r.value+' '+r.unit;
+  def.className='from';def.textContent=r.defenses.map(i=>'S'+i).join('·');
+  row.title='S6 / '+spec.qa.modules.find(m=>m.id===r.module).name+' · '+r.measurement+' 回调 S'+r.feedback.stage+'：'+r.feedback.action;
+  cell.append(title,detail);row.append(id,cell,def);el('matrix').append(row);return row;
+});
+const defenses=[null,...new Set(spec.qa.redlines.flatMap(r=>r.defenses).sort((a,b)=>a-b))];
+function filterStage(index) {
+  select(el('filter'),index);let count=0;
+  rows.forEach((row,i)=>{row.hidden=index!==0&&!spec.qa.redlines[i].defenses.includes(defenses[index]);if(!row.hidden)count++;});
+  el('count').textContent='S6 QA · '+count+' / 13';
+}
+defenses.forEach((s,i)=>button(el('filter'),s===null?'全部':'S'+s,()=>filterStage(i)));
+filterStage(0);
+const modes=['✓ 同轴互补标准场','× 局部聚光 / 横向衰减','× 机械暗角 / 主体亮圈','× 夹光 / 交叉压暗'];
+const verdicts=['合规 · 单轴全幅铺展','违例 · 横向收窄','违例 · 径向亮圈','违例 · 双侧夹光'];
+let mode=0;
+modes.forEach((name,i)=>button(el('modes'),name,()=>{mode=i;select(el('modes'),i);paint();},'chip'));
+select(el('modes'),0);
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const smooth=v=>{const k=clamp(v);return k*k*(3-2*k);};
+const raster=document.createElement('canvas');
+const theta=el('angle'),band=el('feather');
+const exposureParams=Object.fromEntries(spec.stages[3].parameters.map(p=>[p.key,p]));
+const dark=exposureParams.D.default,bright=exposureParams.B.default;
+for(const [control,p] of [[theta,exposureParams.theta],[band,exposureParams.width]]){
+  control.min=p.min;control.max=p.max;control.value=p.default;
+}
+function surface(id){
+  const c=el(id),width=c.clientWidth,height=c.clientHeight;
+  const scale=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.round(width*scale),h=Math.round(height*scale);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+  const ctx=c.getContext('2d');ctx.setTransform(w/width,0,0,h/height,0,0);
+  ctx.clearRect(0,0,width,height);return {ctx,width,height};
+}
+function line(g,x,y,X,Y,color,dash=[]){
+  g.strokeStyle=color;g.setLineDash(dash);g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke();g.setLineDash([]);
+}
+function palette(value){
+  const probe=el('probe');probe.style.color=value;return getComputedStyle(probe).color;
+}
+function paint(){
+  const f=surface('field'),c=surface('curve');
+  if(!f.width||!c.width)return;
+  const w=f.width,h=f.height,g=f.ctx,angle=Number(theta.value)*Math.PI/180;
+  const ux=Math.cos(angle),uy=Math.sin(angle),feather=Number(band.value)/100;
+  el('deg').textContent=theta.value+'°';el('pct').textContent=band.value+'%';
+  const ax=Math.abs(ux)*w+Math.abs(uy)*h,perp=Math.abs(uy)*w+Math.abs(ux)*h;
+  function gain(x,y){
+    const t=.5+(x*ux+y*uy)/ax,s=2*(-x*uy+y*ux)/perp;
+    const base=smooth((t-(1-feather)/2)/feather);
+    if(mode===1)return dark+(bright-dark)*base*Math.exp(-5*s*s);
+    if(mode===2){
+      const r=Math.hypot(x/(w*.5),y/(h*.5));
+      return dark+(bright-dark)*clamp(.48*base+.56*Math.exp(-22*(r-.46)**2)-.28*r*r+.2);
+    }
+    if(mode===3)return dark+(bright-dark)*clamp(.25*base+.70*Math.abs(2*t-1)+.26*s*s-.22*s);
+    return dark+(bright-dark)*base;
+  }
+  // Sample the EV field at CSS-pixel resolution; geometry and curves use the same function.
+  if(raster.width!==w||raster.height!==h){raster.width=w;raster.height=h;}
+  const rg=raster.getContext('2d'),pix=rg.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const ev=gain(x+.5-w/2,y+.5-h/2),level=Math.round(28+202*(ev-dark)/(bright-dark)),i=(y*w+x)*4;
+    pix.data[i]=pix.data[i+1]=pix.data[i+2]=level;pix.data[i+3]=255;
+  }
+  rg.putImageData(pix,0,0);g.drawImage(raster,0,0,w,h);
+  const tint=palette('var(--a)'),alt=palette('var(--b)'),muted=palette('var(--sub)'),grid=palette('var(--line)');
+  const reach=(x,y)=>Math.min(w/(2*Math.max(Math.abs(x),1e-10)),h/(2*Math.max(Math.abs(y),1e-10)));
+  const mainReach=reach(ux,uy),crossReach=reach(-uy,ux);
+  g.save();g.translate(w/2,h/2);
+  // A fixed subject outline supplies a spatial reference without affecting the field.
+  const silhouette=new Path2D('M -8 -32 L 8 -32 L 8 -23 Q 8 -19 14 -16 L 21 -12 Q 24 -10 24 -5 L 24 27 Q 24 32 18 32 L -18 32 Q -24 32 -24 27 L -24 -5 Q -24 -10 -21 -12 L -14 -16 Q -8 -19 -8 -23 Z M -9 -32 L -9 -37 L 9 -37 L 9 -32 Z');
+  g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.48)';g.stroke(silhouette);g.lineWidth=1;g.strokeStyle='rgba(255,255,255,.84)';g.stroke(silhouette);
+  const r=mainReach*.79,s=crossReach*.88;
+  line(g,uy*s,-ux*s,-uy*s,ux*s,'rgba(0,0,0,.65)',[3,4]);
+  line(g,uy*s+1,-ux*s+1,-uy*s+1,ux*s+1,'rgba(255,255,255,.85)',[3,4]);
+  g.lineWidth=3;line(g,-ux*r,-uy*r,ux*r,uy*r,'rgba(0,0,0,.65)');
+  g.lineWidth=1.5;line(g,-ux*r,-uy*r,ux*r,uy*r,'rgba(255,255,255,.95)');
+  g.save();g.translate(ux*r,uy*r);g.rotate(angle);g.fillStyle='rgba(18,18,18,.9)';g.strokeStyle='rgba(255,255,255,.9)';g.beginPath();g.moveTo(2,0);g.lineTo(-7,-4);g.lineTo(-7,4);g.closePath();g.fill();g.stroke();g.restore();g.restore();
+  function tag(text,x,y){
+    g.font='11px sans-serif';const tw=g.measureText(text).width+9;
+    const left=clamp(x-tw/2,2,w-tw-2),top=clamp(y-8,2,h-19);
+    g.fillStyle='rgba(0,0,0,.72)';g.fillRect(left,top,tw,17);g.fillStyle='rgba(255,255,255,.96)';g.fillText(text,left+4,top+12);
+  }
+  tag('暗侧',w/2-ux*mainReach*.93,h/2-uy*mainReach*.93);tag('亮侧 u',w/2+ux*mainReach*.93,h/2+uy*mainReach*.93);
+  tag('u⊥',w/2-uy*crossReach*.90,h/2+ux*crossReach*.90);
+  const a=[],b=[];
+  for(let i=0;i<=128;i++){const z=i/64-1;a.push(gain(z*mainReach*ux,z*mainReach*uy));b.push(gain(-z*crossReach*uy,z*crossReach*ux));}
+  const ctx=c.ctx,L=31,R=c.width-8,T=13,B=c.height-24;
+  const Y=v=>T+(bright-v)/(bright-dark)*(B-T),X=i=>L+(R-L)*i/128;
+  ctx.font='10px monospace';ctx.lineWidth=1;ctx.fillStyle=muted;
+  [bright,0,dark].forEach(v=>{line(ctx,L,Y(v),R,Y(v),grid,[3,3]);ctx.fillText(v.toFixed(1),2,Y(v)+3);});
+  line(ctx,X(64),T,X(64),B,grid,[2,4]);
+  ctx.fillText('−1',L,B+16);ctx.fillText('0',X(64)-3,B+16);ctx.fillText('+1',R-14,B+16);
+  function trace(values,col,dash){ctx.lineWidth=2;ctx.strokeStyle=col;ctx.setLineDash(dash);ctx.beginPath();values.forEach((v,i)=>i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v)));ctx.stroke();ctx.setLineDash([]);}
+  trace(a,tint,[]);trace(b,alt,[5,3]);
+  const spread=Math.max(...b)-Math.min(...b),reversal=Math.max(0,...a.map((v,i)=>i?a[i-1]-v:0));
+  el('diag').classList.toggle('bad',mode!==0);el('verdict').textContent=verdicts[mode];
+  el('numbers').textContent='中心横向极差 '+spread.toFixed(2)+' EV · 轴向最大逆行 '+reversal.toFixed(3)+' EV';
+}
+theta.addEventListener('input',paint);band.addEventListener('input',paint);
+new ResizeObserver(paint).observe(el('field'));
+new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paint);
+paint();
+</script></body></html>
