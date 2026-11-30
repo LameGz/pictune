@@ -29,7 +29,7 @@ async def lifespan(app):
     yield
 
 RUNS = ROOT/"runs"
-app = FastAPI(title="光影工作台", lifespan=lifespan)
+app = FastAPI(title="光影工作台", version="3.0", lifespan=lifespan)
 app.include_router(studio_router)
 app.mount("/static", StaticFiles(directory=ROOT/"server/static"), name="static")
 slot = Semaphore(1)

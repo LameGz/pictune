@@ -18,7 +18,7 @@
         <div class="history">
           <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>
         </div>
-        <button id="apiOpen">接入 AI API</button><button id="proOpen" disabled>⚙ 专业模式</button
+        <button id="creativeOpen">🎨 创意海报</button><button id="apiOpen">接入 AI API</button><button id="proOpen" disabled>⚙ 专业模式</button
         ><a href="/architecture" target="_blank" rel="noopener">架构流水线图 ↗</a>
       </nav>
     </header>
@@ -78,7 +78,7 @@
             <span id="dimensions"></span>
             <div class="segmented" id="views">
               <button data-view="compare" aria-pressed="true">对比</button
-              ><button data-view="after">成片</button> <button data-view="before">原图</button
+              ><button data-view="after">成片</button> <button data-view="before">原图无修</button
               ><button data-view="detail">⌕ 100% 细节</button>
             </div>
           </div>
@@ -112,7 +112,7 @@
           </div>
           <div class="savebar">
             <button class="primary" id="saveJpg">↓ 保存高清照片 (JPG)</button
-            ><button id="saveTiff">保存无损原片 (16-bit TIFF)</button>
+            ><button id="saveTiff">保存无损成片 (16-bit TIFF)</button>
           </div>
         </section>
         <aside class="controls">
@@ -126,6 +126,17 @@
               <button id="reset" class="bare">恢复默认</button>
             </div>
             <div id="sliders"></div>
+          </section>
+          <section>
+            <details id="referenceCard">
+              <summary>🎨 参考图抄色</summary>
+              <label class="reference-drop">拖入或选择喜欢的照片
+                <input type="file" id="referenceFile" accept="image/*,.nef,.cr2,.cr3,.arw,.dng,.raf,.orf,.rw2" />
+              </label>
+              <div id="referenceSliders"></div>
+              <span id="referenceStatus" role="status"></span>
+              <button id="clearReference" class="bare">清除参考图</button>
+            </details>
           </section>
           <section>
             <h2>告诉 AI 你想怎么改</h2>
@@ -186,6 +197,7 @@
         <h2>专业模式</h2>
         <button class="close" aria-label="关闭">×</button>
       </div>
+      <p id="colorEngine"></p>
       <div id="proFields"></div>
       <section>
         <h3>显示色彩 LUT</h3>
@@ -204,6 +216,39 @@
         <summary>修改历史</summary>
         <ol id="revisionList"></ol>
       </details>
+    </dialog>
+    <dialog id="creativeDialog">
+      <form id="creativeForm">
+        <div class="dialog-heading">
+          <h2>🎨 创意设计海报工坊（Image 2.5 中转站）</h2>
+          <button type="button" class="close" aria-label="关闭">×</button>
+        </div>
+        <p>内置拾景纸刊 Zine v1.3、莫兰迪电影排版、水墨二分明信片与超现实波普拼贴。可一键复制提示词，或填好 Image 2.5 中转站直接出图。</p>
+        <label>海报风格<select id="creativeStyle"></select></label>
+        <small id="creativeDesc"></small>
+        <div id="creativeFields"></div>
+        <details>
+          <summary>Image 2.5 中转站出图配置（填好后可直接出图）</summary>
+          <label>中转站 Base URL<input type="url" id="relayUrl" placeholder="例如 https://your-relay.example/v1" /></label>
+          <label>出图模型 ID<input id="relayModel" placeholder="例如 gemini-2.5-flash-image / image-2.5" /></label>
+          <label>API Key<input id="relayKey" type="password" autocomplete="off" placeholder="仅保存在本页内存" /></label>
+          <label>协议模式<select id="relayProtocol">
+            <option value="auto">自动识别（推荐）</option>
+            <option value="chat_multimodal">Chat 多模态出图 (/chat/completions)</option>
+            <option value="images_edits">Images 编辑接口 (/images/edits)</option>
+            <option value="gemini_native">Gemini 原生 (:generateContent)</option>
+          </select></label>
+        </details>
+        <div class="dialog-actions">
+          <button type="button" id="creativeCopyPrompt">复制编排提示词</button>
+          <button type="submit" class="primary" id="creativeRun">生成创意海报</button>
+        </div>
+        <p id="creativeStatus" role="status"></p>
+        <div id="creativeOutput" hidden>
+          <img id="creativeImg" alt="生成的创意海报" style="max-width:100%;border-radius:8px;margin-top:8px;" />
+          <p><a id="creativeDownload" download="creative-poster.png">↓ 下载生成的海报</a></p>
+        </div>
+      </form>
     </dialog>
     <div role="status" aria-live="polite" id="notice" hidden></div>
   </body>

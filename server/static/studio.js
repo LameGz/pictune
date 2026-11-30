@@ -6,14 +6,6 @@ const sceneNames = {
   portrait_outdoor: "外景人像",
   commercial_coaxial: "商业静物",
 };
-const styleInfo = [
-  ["smart_natural", "智能自然", "landscape", "none"],
-  ["cinematic_landscape", "通透电影风光", "landscape", "contrast(1.2) saturate(1.2)"],
-  ["fresh_portrait", "清透自然人像", "portrait", "brightness(1.15)"],
-  ["editorial_portrait", "杂志质感人像", "portrait", "contrast(1.2)"],
-  ["film_warm", "温柔胶片暖调", "landscape", "sepia(.45)"],
-  ["commercial_noir", "高级商业暗调", "commercial", "contrast(1.2)"],
-];
 let state,
   view = "compare",
   commands = Promise.resolve(),
@@ -103,7 +95,7 @@ function refresh(data) {
     ? "内嵌预览 · 高光余量受限"
     : info.kind === "RAW"
       ? "RAW 16-bit · " + (info.has_superwhite ? "已保留超白高光" : "已预留高光空间")
-      : info.kind + " · " + sceneNames[state.scene];
+      : info.kind + " · " + (sceneNames[state.scene] || "日常");
   $("photoInfo").textContent = caption;
   $("dimensions").textContent = caption + "　" + state.size.join(" × ");
   for (const label of [$("photoInfo"), $("dimensions")]) {
@@ -112,6 +104,8 @@ function refresh(data) {
   $("undo").disabled = !state.can_undo;
   $("redo").disabled = !state.can_redo;
   $("change").hidden = aiRevision !== state.revision;
+  $("clearReference").disabled = !state.recipe.reference_id;
+  $("referenceStatus").textContent = state.recipe.reference_id ? "已应用参考图" : "";
   syncControls();
   setView(view);
   if ($("proDialog").open) refreshPro();
@@ -316,7 +310,25 @@ function setupPro() {
   slider(g, "dark_ev", "暗侧曝光", -2.5, -0.5, 0.05);
   slider(g, "bright_ev", "亮侧曝光", 0.25, 1.5, 0.05);
   slider(g, "background_ev", "环境压暗", -1.5, 0, 0.05);
-  slider(g, "clarity", "通透感", -100, 100);
+  g = group("暗房影调");
+  select(g, "ai_lut", "AI 自适应 LUT", [["true", "开启"], ["false", "关闭"]], v => v === "true");
+  for (const [key, label] of [["auto_tone", "自动测光"], ["dehaze", "去灰"], ["grain", "胶片颗粒"]])
+    slider(g, key, label, 0, 100);
+  for (const [key, label] of [["highlights", "高光"], ["shadows", "阴影"], ["whites", "白点"], ["blacks", "黑点"], ["clarity", "清晰度"]])
+    slider(g, key, label, -100, 100);
+  g = group("八色调节");
+  for (const [key, label] of Object.entries({red:"红", orange:"橙", yellow:"黄", green:"绿", aqua:"青", blue:"蓝", purple:"紫", magenta:"品红"})) {
+    const panel = node("details", null, g);
+    node("summary", label + "色", panel);
+    slider(panel, key+"_hue", "色相", -180, 180);
+    slider(panel, key+"_sat", "饱和度", -100, 100);
+    slider(panel, key+"_lum", "明度", -100, 100);
+  }
+  g = group("阴影与高光分调");
+  for (const [key, label] of [["shadow", "阴影"], ["highlight", "高光"]]) {
+    slider(g, key+"_hue", label+"色相", 0, 360);
+    slider(g, key+"_sat", label+"饱和度", 0, 100);
+  }
   g = group("风光分区");
   slider(g, "sky_ev", "天空曝光", -1.5, 1, 0.05);
   slider(g, "sky_dehaze", "天空去灰", 0, 1, 0.02);
@@ -390,6 +402,8 @@ function showQA(qa) {
   }
 }
 function refreshPro() {
+  $("colorEngine").textContent = ({adaptive_3dlut:"本版使用本机 AI 自适应 LUT", darkroom:"本版使用本地暗房", commercial_s6:"本版使用 S0–S6 商业光影"})[state.color_engine] || "";
+
   $("angle").value = state.recipe.theta_deg === "auto" ? "" : state.recipe.theta_deg;
   const layer = $("layer"),
     previous = layer.value;
@@ -412,16 +426,44 @@ function refreshPro() {
     node("li", line + (i === state.cursor ? "（当前）" : ""), $("revisionList")),
   );
 }
-for (const [id, name, sample, filter] of styleInfo) {
-  const b = node("button", null, $("styles")),
-    img = node("img", null, b);
-  b.dataset.id = id;
-  img.src = "/api/v2/samples/" + sample + ".jpg";
-  img.alt = "";
-  img.style.filter = filter;
-  node("span", name, b);
-  b.onclick = () => update({ preset_id: id });
+async function loadStyles() {
+  const presets = await json("/api/v2/presets");
+  for (const [id, style] of Object.entries(presets)) {
+    const button = node("button", null, $("styles"));
+    const img = node("img", null, button);
+    button.dataset.id = id;
+    img.loading = "lazy";
+    img.src = "/api/v2/presets/" + id + "/thumbnail.jpg";
+    img.alt = "";
+    button.title = style.description;
+    node("span", style.name, button);
+    button.onclick = () => update({preset_id: id});
+  }
+  if (state) syncControls();
 }
+loadStyles().catch(e => notice(e.message));
+slider($("referenceSliders"), "reference_strength", "抄色强度", 0, 100);
+function uploadReference(file) {
+  if (!file) return;
+  task("正在读取参考图的光色…", async () => {
+    const data = new FormData();
+    data.append("file", file);
+    data.append("strength", state.recipe.reference_strength);
+    refresh(await json(endpoint("reference"), "POST", data));
+  });
+}
+$("referenceFile").onchange = () => {
+  uploadReference($("referenceFile").files[0]);
+  $("referenceFile").value = "";
+};
+$("referenceCard").ondrop = e => {
+  e.preventDefault();
+  e.stopPropagation();
+  document.body.classList.remove("dragging");
+  uploadReference(e.dataTransfer.files[0]);
+};
+$("clearReference").onclick = () => task("正在还原光色…", async () =>
+  refresh(await json(endpoint("reference"), "DELETE")));
 slider($("sliders"), "strength", "效果浓淡", 0, 100);
 slider($("sliders"), "brightness", "整体明暗", -100, 100);
 slider($("sliders"), "warmth", "冷暖氛围", -100, 100);
@@ -431,13 +473,14 @@ for (const text of [
   "😊 肤色自然红润",
   "🌙 更深邃高级",
   "☀️ 亮一点",
-  "🍃 淡雅一点",
+  "🍃 日系空气感",
+  "🎬 青橙电影感",
 ])
   node("button", text, $("chips")).onclick = () => instruct(text);
 setupPro();
 $("undo").onclick = $("undoAI").onclick = () => move("undo");
 $("redo").onclick = () => move("redo");
-$("reset").onclick = () => update({ strength: 75, brightness: 0, warmth: 0 });
+$("reset").onclick = () => update({ strength: 80, brightness: 0, warmth: 0 });
 $("saveJpg").onclick = () => save("jpg");
 $("saveTiff").onclick = () => save("tiff16");
 $("instruction").onsubmit = (e) => {
@@ -462,6 +505,89 @@ $("proOpen").onclick = () => {
   $("proDialog").showModal();
 };
 $("apiOpen").onclick = () => $("apiDialog").showModal();
+let creativeCatalog = [];
+async function initCreative() {
+  const res = await json("/api/v2/creative/styles");
+  creativeCatalog = res.styles || [];
+  const sel = $("creativeStyle");
+  sel.replaceChildren();
+  for (const st of creativeCatalog) {
+    const opt = node("option", st.name + "（" + st.aspect_ratio + "）", sel);
+    opt.value = st.id;
+  }
+  sel.onchange = renderCreativeFields;
+  renderCreativeFields();
+}
+function renderCreativeFields() {
+  const st = creativeCatalog.find((x) => x.id === $("creativeStyle").value);
+  if (!st) return;
+  $("creativeDesc").textContent = st.subtitle + " · " + st.license_note;
+  const host = $("creativeFields");
+  host.replaceChildren();
+  for (const f of st.extra_fields || []) {
+    const lab = node("label", f.label, host);
+    if (f.type === "boolean") {
+      lab.className = "check";
+      const inp = node("input", null, lab);
+      inp.type = "checkbox";
+      inp.dataset.ckey = f.key;
+      inp.checked = Boolean(f.default);
+    } else if (f.options) {
+      const s = node("select", null, lab);
+      s.dataset.ckey = f.key;
+      for (const o of f.options) {
+        const opt = node("option", o, s);
+        opt.value = o;
+      }
+      s.value = f.default || f.options[0];
+    } else {
+      const inp = node("input", null, lab);
+      inp.dataset.ckey = f.key;
+      inp.placeholder = f.placeholder || "";
+    }
+  }
+}
+function collectCreativeParams() {
+  const out = {};
+  $("creativeFields").querySelectorAll("[data-ckey]").forEach((el) => {
+    out[el.dataset.ckey] = el.type === "checkbox" ? el.checked : el.value;
+  });
+  return out;
+}
+$("creativeOpen").onclick = async () => {
+  if (!creativeCatalog.length) await initCreative().catch((e) => notice(e.message));
+  $("creativeDialog").showModal();
+};
+$("creativeCopyPrompt").onclick = () =>
+  task("正在编排提示词…", async () => {
+    const res = await json("/api/v2/creative/prompt", "POST", {
+      style_id: $("creativeStyle").value,
+      params: collectCreativeParams(),
+    });
+    if (navigator.clipboard) await navigator.clipboard.writeText(res.prompt).catch(() => {});
+    $("creativeStatus").textContent = "已生成提示词（" + res.prompt.length + " 字），可直接粘贴到生图工具或填中转站出图。";
+  });
+$("creativeForm").onsubmit = (e) => {
+  e.preventDefault();
+  if (!state) return ($("creativeStatus").textContent = "请先打开或选择一张照片，再生成创意海报。");
+  if (!$("relayUrl").value.trim() || !$("relayModel").value.trim())
+    return ($("creativeStatus").textContent = "请先展开并填写 Image 2.5 中转站 Base URL 和模型 ID。");
+  task("正在通过 Image 2.5 中转站生成海报…", async () => {
+    const fd = new FormData();
+    fd.append("style_id", $("creativeStyle").value);
+    fd.append("base_url", $("relayUrl").value.trim());
+    fd.append("model_id", $("relayModel").value.trim());
+    fd.append("api_key", $("relayKey").value.trim());
+    fd.append("protocol", $("relayProtocol").value);
+    fd.append("params_json", JSON.stringify(collectCreativeParams()));
+    fd.append("session_id", state.session_id);
+    const out = await json("/api/v2/creative/generate", "POST", fd);
+    $("creativeImg").src = out.image_data_url;
+    $("creativeDownload").href = out.image_data_url;
+    $("creativeOutput").hidden = false;
+    $("creativeStatus").textContent = "生成完成（" + out.protocol_used + "）" + (out.attribution ? " · " + out.attribution : "");
+  });
+};
 $("privacy").onchange = () => {
   $("review").disabled = $("privacy").value !== "preview_768";
 };

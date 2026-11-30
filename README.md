@@ -1,6 +1,6 @@
-# 光影修图室 · AI 智能后期 V2
+# 光影修图室 · V3
 
-拖入照片就能看到第一次调整。选风格、拉滑块、说一句想怎么改，最后用原图尺寸保存。默认模式全程在本机运行，照片原件始终保留。
+拖入照片就能看到第一次调整。选风格、拉滑块、说一句想怎么改，最后用原图尺寸保存。默认「✨ AI 一键变好看」使用 80% 强度，照片和参考图由本机处理，原件始终保留。
 
 ## 启动
 
@@ -14,18 +14,36 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_studio.ps1
 
 相机 RAW 支持按需安装。Windows Python 3.13 可运行 `python -m pip install rawpy`。未安装时，手机照片与 TIFF 仍可使用。服务启动时会准备三张程序生成的样片。
 
+## V3 光色与本机模型
+
+八张风格卡分别为 AI 一键变好看、柯达 Portra 质感人像、日系清透空气人像、富士 Velvia 电影风光、柯达 Gold 复古胶片、CineStill 青橙电影感、富士 Provia 通透自然和大师同轴商业暗调。另附 Ektar 100，可从专业模式的导入入口选用。
+
+配对 sRGB 分类器按整张照片预测三个有符号系数，融合三张 33³ 基表。在专业模式可查看本版实际使用的引擎。新机器要启用该模型，安装适配本机的 PyTorch，再执行以下命令。此机的两份权重已下载。
+
+```powershell
+python -m pip install torch
+python scripts/download_ai_lut.py
+```
+
+权重保存在 Git 忽略的 `models/adaptive_3dlut/`，应用运行时不联网下载。缺少权重或 PyTorch 时自动使用本地 Auto，通过 P1/P50/P99、对数平均亮度与调色后的二次测光校准黑白场。分类器代码按 Apache-2.0 使用。FiveK 图像有研究使用条款，公开仓库只包含下载器；如需分发模型或用于商业产品，需单独落实权重授权。[HuiZeng 上游](https://github.com/HuiZeng/Image-Adaptive-3DLUT) · [代码许可](retouch_pipeline/assets/Image-Adaptive-3DLUT-LICENSE.txt) · [FiveK 数据说明](https://data.csail.mit.edu/graphics/fivek/)
+
+六张 GlassMeter 显示域胶片表随仓分发，署名 TrondW，采用 CC BY 4.0。暗房自动测光参考 LUMEN RAW 和 LightCraft 的测量思路，四区蒙版和高光校准参考 darktable 的设计。局部影调、OKLCh 八色调节、双色轮与 OKLab 协方差迁色使用本地实现。[胶片来源和许可](retouch_pipeline/assets/film_luts/ATTRIBUTION.md) · [开源调研与实现依据](docs/open_source_wheels_research.md)
+
+已显影 JPG/PNG 沿用原白点。真 RAW 或原始线性峰值超过 1.02 时启用场景显示变换，0.18 中灰保持不变。普通照片的防裁切只作用于调整后超过 0.96 且超过原峰值的像素。胶片、手动影调和参考图仍可按创作意图改变亮度。代理使用 RGB8 三线性查表，TIFF 使用原尺寸 float32 三线性插值，最后量化为 16 位。
+
 ## 第一次修照片
 
 1. 拖入或粘贴照片，也可直接点山湖、人像或静物样片。照片打开后就能拖动中间的线比较前后效果。
 2. 点一种风格。效果太浓就把「效果浓淡」向左拉，画面太暗就把「整体明暗」向右拉，想要日落的感觉就增加「冷暖氛围」。
-3. 点击「天空更蓝」，或输入「天空更有层次，人脸自然红润一点」。每次修改都可撤销、重做。拖动同一滑块，松手算一步。
-4. 点「100% 细节」，再点画面上的位置，并排查看原尺寸的同一块纹理。日常分享选「保存高清照片 (JPG)」，继续后期可选 16-bit RGB TIFF。两种格式均采用 sRGB。
+3. 展开「🎨 参考图抄色」，拖入样片，用「抄色强度」控制迁移程度。清除、撤销和重做均保留历史版本，点「原图无修」可随时看原片。
+4. 点击「天空更蓝」，或输入「天空更有层次，人脸自然红润一点」。每次修改都可撤销、重做。拖动同一滑块，松手算一步。
+5. 点「100% 细节」，再点画面上的位置，并排查看原尺寸的同一块纹理。日常分享选「保存高清照片 (JPG)」，继续后期可选 16-bit RGB TIFF。两种格式均采用 sRGB。
 
 相机 RAW 包括 NEF、CR2、CR3、ARW、DNG、RAF、ORF、RW2，具体机型和压缩格式取决于 LibRaw。直接显影会为高光预留约两档浮点空间，画面中的实际高光由素材决定。内嵌 JPEG 回退时，界面会说明高光余量受限，导出尺寸以可读预览为准。
 
 ## 专业模式与商业质检
 
-右上角的专业模式包含显影、强制场景、同轴光场、天空/水面/植被分区、三频人像、肤色护栏和显示曲线。可上传标准红色通道最快变化的三维 `.cube`，在显示 sRGB 域调节强度。自动场景依赖本机图像信号，可在识别错误时手动切换；外景人像同时使用两类分区。
+右上角的专业模式包含 AI 查表、四区影调、去灰与清晰度、颗粒、八色调节、双色轮、显影、强制场景、同轴光场、天空/水面/植被分区、三频人像、肤色护栏和显示曲线。可上传标准红色通道最快变化的三维 `.cube`，在显示 sRGB 域调节强度。自动场景依赖本机图像信号，可在识别错误时手动切换；外景人像同时使用两类分区。
 
 会话保留原文件和长边至多 1280px 的线性代理。风光和肤色的大尺度变化在较小分析网格上计算，再应用到当前分辨率；人像细节在当前分辨率以单位增益回注。商业模式先显示交互预览，浏览器随后请求该版本的完整 S0–S6 校样，过时结果自动丢弃。商业导出对原尺寸重新执行全部门禁，需要复核时返回具体指标。CLI 另提供待复核校样。
 
@@ -41,7 +59,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_studio.ps1
 
 密钥保存在页面和本机会话内存，只作为请求头发送至配置的模型服务。模型只返回受限的参数修改，数值越界由本机限幅。超时、错误格式或服务不兼容时，使用本地规则。测试连通性只发简短文字。浏览器刷新会清空页面状态，当前进程按最近使用顺序保留六个活动会话。
 
-### V2 接口
+### 工作台接口（V3 沿用 /api/v2）
 
 | 方法和路径 | 输入或返回 |
 |---|---|
@@ -51,10 +69,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_studio.ps1
 | POST `/api/v2/session/{sid}/instruct` | `{"text":"天空更蓝一些"}`，返回说明、区域与实际驱动方式 |
 | POST `/api/v2/session/{sid}/undo`、`redo` | 移动历史位置，返回当前配方与预览 |
 | POST `/api/v2/session/{sid}/export?format=jpg` | 返回原尺寸文件；也接受 `tiff16`，商业待复核返回 HTTP 409 和报告 |
+| POST、DELETE `/api/v2/session/{sid}/reference` | 上传表单字段 `file`、可选 `strength=0..100`，或清除参考图。后续用 update 修改 `reference_strength` |
+| GET `/api/v2/presets`、`/api/v2/presets/{preset}/thumbnail.jpg` | 八张卡的名称和实际渲染缩略图 |
 | POST `/api/v2/session/{sid}/lut` | 上传字段 `file`，LUT 随配方可撤销 |
 | GET `/api/v2/session/{sid}/qa?revision=N` | 复核对应商业代理版本，返回带报告的预览；版本过期返回 null |
 | GET `/api/v2/session/{sid}/detail?x=.5&y=.5`、`layer/{name}` | 原尺寸双图局部；当前场景的诊断图层 |
 | POST `/api/v2/api-config/test`、`/api/v2/session/{sid}/api-config` | 测试或保存 `base_url, model, api_key, privacy, second_look`，响应不含密钥 |
+
+旧风格 ID 继续可用。smart_natural 对应 ai_auto，cinematic_landscape 对应 velvia_landscape，fresh_portrait 对应 fresh_jp_portrait，editorial_portrait 对应 portra_portrait，film_warm 对应 gold_film。响应返回当前规范 ID。
 
 创建和编辑结果包含 `session_id`、`recipe`、`revision`、`preview`、`render_ms` 和撤销/重做状态。创建结果另含原始预览 `original`、尺寸与来源状态。图像 URL 使用内联 JPEG。并发调用同一会话的修改会串行提交。
 
@@ -100,7 +122,7 @@ S0 在 float32 线性光中用引导滤波拆分底图和只读有符号残差�
 
 `fast` 用中心先验、LAB 显著性和缩略图 GrabCut 完成商业主体分割。`ai` 是本地模型扩展接口。Python 调用 `run_pipeline(..., ai_provider=provider)` 时，提供器接收缩略图 float32 sRGB 数组，返回同宽高的 0–1 主体软蒙版。缺少提供器或提供器报错时切换为 fast，并写入原因。CLI 和旧接口可直接传入外部主体蒙版。
 
-V2 使用 OpenCV 自带接口做人脸定位。支持级联的版本使用包内的 OpenCV Haar XML（授权在文件头）；本机 OpenCV 5 使用随项目提供的 OpenCV Zoo YuNet 2023mar，授权见 `retouch_pipeline/YuNet-LICENSE.txt`。另有肤色区域检测和几何保护区，无需下载其他权重。
+工作台使用 OpenCV 自带接口做人脸定位。支持级联的版本使用包内的 OpenCV Haar XML（授权在文件头）；本机 OpenCV 5 使用随项目提供的 OpenCV Zoo YuNet 2023mar，授权见 `retouch_pipeline/YuNet-LICENSE.txt`。另有肤色区域检测和几何保护区，无需下载其他权重。
 
 | 请求 | 用法 |
 |---|---|
@@ -111,3 +133,15 @@ V2 使用 OpenCV 自带接口做人脸定位。支持级联的版本使用包内
 | GET `/api/jobs/{job_id}/files/{filename}` | 获取响应中列出的产物 |
 
 Web 运行数据保存在项目的 `runs/<job_id>/` 下。任务串行计算以限制峰值内存，原始上传与内部文件只保存在本地任务目录。接口响应包含 `job_id`、产物 URL 映射 `files` 与完整 `qa_report`。
+
+## 实拍验收
+
+运行 `python -m pytest -q` 验证商业门禁、工作台 API、真实照片上的风格差异、肤色和位深。测试夹具的 Grace Hopper 肖像为 James S. Davis 拍摄的美国海军官方照片，此处从 Matplotlib 样片缩小重编码。[海军影像馆](https://www.history.navy.mil/content/history/nhhc/our-collections/photography/numerical-list-of-images/nhhc-series/nh-series/NH-96000/NH-96919-KN.html) · [Matplotlib 样片](https://github.com/matplotlib/matplotlib/blob/main/lib/matplotlib/mpl-data/sample_data/grace_hopper.jpg)
+
+本机对照图和逐轮耗时位于 `runs/v3_visual_proof/`。复现时提供 CURL 的 `adobe5k_dpe/curl_example_test_input` 目录（相邻目录应有同名输出样片），可另传一张本机 NEF。照片、参考图和派生成片保存在本地。[CURL 样片](https://github.com/sjmoran/CURL/tree/master/adobe5k_dpe)
+
+```powershell
+python scripts/v3_visual_proof.py "路径/curl_example_test_input" --raw "路径/相机底片.NEF"
+```
+
+脚本生成 AI 前后对比、胶片四宫格、参考图三联图，并在提供 RAW 时生成额外对比、实测代理处理与完整 TIFF 导出耗时。对照图旁的 `measurements.json` 记录素材、分辨率、各风格相对原图的像素变化、全黑或全白新增比例及实际位深。

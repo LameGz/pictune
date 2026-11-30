@@ -49,7 +49,7 @@ class Proposal(BaseModel):
 
 
 FIELDS = RecipeV2.model_json_schema()["properties"]
-EDITABLE = {k:v for k,v in FIELDS.items() if k not in {"lut_id","high_freq_gain"}}
+EDITABLE = {k:v for k,v in FIELDS.items() if k not in {"lut_id","reference_id","high_freq_gain"}}
 
 
 def checked(recipe, proposal):
@@ -89,17 +89,24 @@ def offline(text, recipe):
     if re.search("暗一点|暗一些|太亮|压暗画面",text) and "背景" not in text:
         apply("调暗了画面","全图",brightness=recipe.brightness-14)
     if re.search("通透|质感强|去灰|去雾",text):
-        apply("让层次更清晰","全图",clarity=recipe.clarity+20)
+        apply("让层次更清晰","全图",clarity=recipe.clarity+20,dehaze=recipe.dehaze+22)
     if re.search("天空|天更蓝",text):
-        apply("压住天空高光，增加蓝色层次","天空",sky_ev=recipe.sky_ev-.22,
+        apply("压住天空高光，增加蓝色层次","天空",sky_ev=recipe.sky_ev-.22, blue_lum=recipe.blue_lum-12,
               sky_dehaze=recipe.sky_dehaze+.16,sky_chroma=recipe.sky_chroma+.08)
     if re.search("红润|气色|肤色|白皙|人脸|脸亮",text):
         apply("柔和提亮脸部，保留自然肤色","皮肤",skin_guard=True,
+              orange_lum=recipe.orange_lum+12, orange_sat=recipe.orange_sat-8,
               skin_rosy=recipe.skin_rosy+.20,skin_ev=recipe.skin_ev+.12)
     if re.search("淡一点|淡雅|别太假|太浓|自然一点",text):
         apply("减淡了风格效果","全图",strength=recipe.strength-18)
     if "胶片" in text:
-        apply("换上温柔胶片风格","全图",preset_id="film_warm")
+        apply("换上温柔胶片风格","全图",preset_id="gold_film")
+    if "电影感" in text or "青橙" in text:
+        apply("换上青橙电影光色", "全图", preset_id="cinestill_cinema")
+    if "日系" in text:
+        apply("换上清透的日系光色", "全图", preset_id="fresh_jp_portrait")
+    if re.search("暗部.{0,4}空气感|抬黑", text):
+        apply("轻抬黑场，保留暗部层次", "暗部", blacks=recipe.blacks+20)
     if re.search("暖|温柔一点",text):
         apply("让光线更温暖","全图",warmth=recipe.warmth+18)
     if re.search("冷一点|冷调|冷些|凉一点",text):
@@ -149,7 +156,7 @@ def direct(session, text, transport=None):
     stats = dict(scene=session.scene.mode,histogram=session.scene.histogram,
                  sky_fraction=session.scene.sky_fraction,foliage_fraction=session.scene.foliage_fraction)
     def look(current, rgb, review):
-        prompt = json.dumps(dict(request=text, statistics=stats, recipe=current.model_dump(exclude={"lut_id"}),
+        prompt = json.dumps(dict(request=text, statistics=stats, recipe=current.model_dump(exclude={"lut_id", "reference_id"}),
                                  review=review), ensure_ascii=False)
         content = [{"type":"text","text":prompt}]
         if config.privacy=="preview_768":

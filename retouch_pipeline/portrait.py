@@ -71,7 +71,12 @@ def guard_skin(reference, graded, mask, rosy=0., enabled=True):
         delta = np.arctan2(np.sin(hue-ref_h), np.cos(hue-ref_h))
         hue = ref_h+np.clip(delta, -.09, .09)
         ref_c = np.hypot(src[..., 1], src[..., 2])
-        chroma = np.clip(chroma, ref_c*.82, ref_c*1.20+.002)
+        # OKLab chroma scales with lightness; scale reference chroma by the
+        # lightness ratio so brightening dark portraits never desaturates skin
+        # into gray patches beside eyes or forehead.
+        l_ratio = np.clip(target[..., 0] / np.maximum(src[..., 0], 1e-4), .5, 3.0)
+        scaled_c = ref_c * l_ratio
+        chroma = np.clip(chroma, scaled_c*.82, scaled_c*1.25+.004)
     hue -= rosy*.10
     chroma *= 1+.10*rosy
     target[..., 1] = a+(chroma*np.cos(hue)-a)*mask

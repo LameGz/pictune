@@ -1,10 +1,13 @@
 import io
 import struct
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image, ImageCms, ImageOps
+from PIL import ImageFilter
 from scipy.ndimage import map_coordinates
 
 WEIGHTS = np.array([0.2126, 0.7152, 0.0722], np.float32)
@@ -37,6 +40,19 @@ def to_oklab(rgb):
 
 def from_oklab(lab):
     return ((lab @ INV_LAB.T)**3) @ INV_LMS.T
+
+
+# Bounded display-only conversion for the RGB8 interactive LUT path.
+_TO_RGB8 = np.rint(linear_to_srgb(np.linspace(0, 1, 65536, dtype=np.float32))*255).astype(np.uint8)
+_FROM_RGB8 = srgb_to_linear(np.arange(256, dtype=np.float32)/255)
+
+
+def proxy_codes(linear):
+    return _TO_RGB8[np.rint(np.clip(linear, 0, 1)*65535).astype(np.uint16)]
+
+
+def proxy_linear(codes):
+    return _FROM_RGB8[codes]
 
 
 def _ifd(data):
@@ -133,18 +149,31 @@ def display_transform(linear, operator="sigmoid"):
     """Map scene RGB to display-linear RGB with one hue-preserving shoulder."""
     rgb = np.maximum(linear, 0)
     peak = cv2.max(cv2.max(rgb[..., 0], rgb[..., 1]), rgb[..., 2]).reshape(rgb.shape[:2])
+    knee = .86 if operator == "filmic" else .88
+    above = np.maximum(peak - knee, 0)
+    # Unit slope at the join, exact middle gray, and room for sensor superwhites.
+    x = above / (1-knee)
     if operator == "filmic":
-        from .stage5_tone import tone_curve
-        mapped = tone_curve(peak, 10, .70)
+        shoulder = above/(1+x)
     else:
-        # A soft toe below middle gray joins a unit-slope midsection and shoulder.
-        knee = .58
-        excess = np.maximum(peak-knee, 0)
-        mapped = np.minimum(peak, knee) + (1-knee)*np.tanh(excess/(1-knee))
-        # Rational tail retains separability even several stops above white.
-        mapped = .5*mapped + .5*(np.minimum(peak, knee) + excess/(1+excess/(1-knee)))
-        mapped -= .12*peak*np.maximum(1-peak/.18, 0)**2
+        shoulder = above/np.sqrt(1+x*x)
+    toe = .10*peak*np.maximum(1-peak/.18, 0)**2
+    mapped = np.minimum(peak, knee) + shoulder - toe
     return rgb * (mapped / np.maximum(peak, 1e-10))[..., None]
+
+
+def display_highlights(rgb, original):
+    """Reserve headroom only where grading lifts a display pixel past its knee."""
+    peak = np.maximum(np.maximum(rgb[..., 0], rgb[..., 1]), rgb[..., 2])
+    previous = np.maximum(np.maximum(original[..., 0], original[..., 1]), original[..., 2])
+    knee = np.clip(previous, .96, 1)
+    above = np.maximum(peak - knee, 0)
+    room = 1 - knee
+    mapped = np.minimum(peak, knee) + above * room / np.maximum(room + above, 1e-8)
+    return np.maximum(rgb, 0) * (mapped / np.maximum(peak, 1e-10))[..., None]
+
+
+_PROXY_WORKERS = ThreadPoolExecutor(max_workers=3, thread_name_prefix="cube")
 
 
 class CubeLUT:
@@ -176,7 +205,46 @@ class CubeLUT:
             raise ValueError("LUT 数值必须有限")
         self.low, self.scale = low, (size-1)/(high-low)
 
-    def apply(self, rgb, strength):
+    @classmethod
+    def from_table(cls, table):
+        obj = cls.__new__(cls)
+        obj.table = np.ascontiguousarray(table, dtype=np.float32)
+        obj.low = np.zeros(3, np.float32)
+        obj.scale = np.full(3, len(table)-1, np.float32)
+        return obj
+
+    def apply8(self, pixels, strength=100):
+        """RGB8 proxy. Pillow interpolates the three channels together in C."""
+        if not 0 <= strength <= 100:
+            raise ValueError("LUT 强度须为 0 到 100")
+        if strength == 0:
+            return pixels
+        size = len(self.table)
+        if size > 65 or np.any(self.low) or np.any(self.scale != size - 1):
+            return np.rint(self.apply(pixels.astype(np.float32)/255, strength)*255).astype(np.uint8)
+        filt = self._proxy_filter(strength)
+
+        def apply_strip(strip):
+            return np.asarray(Image.fromarray(strip).filter(filt))
+
+        if pixels.shape[0]*pixels.shape[1] < 200000:
+            return apply_strip(pixels)
+        return np.concatenate(list(_PROXY_WORKERS.map(apply_strip, np.array_split(pixels, 3))))
+
+    @lru_cache(maxsize=16)
+    def _proxy_filter(self, strength):
+        size = len(self.table)
+        values = self.table
+        if strength != 100:
+            axis = np.linspace(0, 1, size, dtype=np.float32)
+            blue, green, red = np.meshgrid(axis, axis, axis, indexing="ij")
+            identity = np.stack((red, green, blue), axis=-1)
+            values = identity + (values - identity)*(strength/100)
+        return ImageFilter.Color3DLUT(size, values.reshape(-1, 3))
+
+    def apply(self, rgb, strength=100):
+        if rgb.dtype == np.uint8:
+            return self.apply8(rgb, strength)
         if not 0 <= strength <= 100:
             raise ValueError("LUT 强度须为 0 到 100")
         if strength == 0:

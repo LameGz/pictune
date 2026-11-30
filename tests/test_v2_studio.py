@@ -3,6 +3,8 @@ import json
 import struct
 import time
 from types import SimpleNamespace
+from pathlib import Path
+from itertools import combinations
 
 import cv2
 import httpx
@@ -16,7 +18,9 @@ from retouch_pipeline.ai_director import APIConfig, direct, offline, test_connec
 from retouch_pipeline.color import CubeLUT, display_transform, quantize, srgb_to_linear, to_oklab
 from retouch_pipeline.landscape import grade_landscape, landscape_masks
 from retouch_pipeline.portrait import guard_skin, restore_detail, split_bands
-from retouch_pipeline.presets import STYLES
+from retouch_pipeline import adaptive_lut, color_transfer, darkroom
+from retouch_pipeline.color import display_highlights, linear_to_srgb, read_image
+from retouch_pipeline.presets import ALIASES, HUES, STYLES, film_table
 from retouch_pipeline.recipe import RecipeV2
 from retouch_pipeline.scene_classifier import classify
 from retouch_pipeline.studio_engine import Frame, SessionStore, jpeg, render
@@ -249,7 +253,7 @@ def test_full_api_recipe_history_detail_exports(tmp_path):
     assert res.status_code==200,res.text
     state=res.json();base="/api/v2/session/"+state["session_id"]
     assert state["size"]==[1620,1080] and max(state["preview_size"])==1280
-    assert state["recipe"]["strength"]==75 and state["source"]["kind"]=="JPG"
+    assert state["recipe"]["strength"]==80 and state["source"]["kind"]=="JPG"
     for preset in STYLES:
         resp=client.post(base+"/update",json={"preset_id":preset})
         assert resp.status_code==200 and resp.json()["recipe"]["preset_id"]==preset
@@ -287,6 +291,10 @@ def test_commercial_gate_and_session_isolation():
     checked=c.get(url+"/qa",params={"revision":s["revision"]}).json()
     assert checked["qa"]["status"]=="pass" and len(checked["qa"]["redlines"])==13
     assert c.post(url+"/export?format=tiff16").status_code==200
+    adjusted = c.post(url+"/update",json={"shadow_hue":195,"shadow_sat":45}).json()
+    graded = c.get(url+"/qa",params={"revision":adjusted["revision"]}).json()
+    assert graded["preview"]!=checked["preview"] and len(graded["qa"]["redlines"])==13
+    c.post(url+"/undo")
     lut=b"LUT_3D_SIZE 2\n"+b"1 0 0\n"*8
     changed=c.post(url+"/lut",files={"file":("red.cube",lut)}).json()
     assert changed["recipe"]["lut_id"]
@@ -296,3 +304,164 @@ def test_commercial_gate_and_session_isolation():
     assert c.post(url+"/undo").json()["recipe"]["lut_id"] is None
     other=c.post(base,data={"demo_type":"commercial"}).json()
     assert not other["can_undo"] and other["session_id"]!=s["session_id"]
+
+REAL_PHOTO = Path(__file__).parent/"fixtures"/"grace_hopper.jpg"
+
+
+def test_developed_white_and_camera_calibration(tmp_path):
+    ramp = np.broadcast_to(np.arange(256, dtype=np.uint8)[None, :, None], (64, 256, 3)).copy()
+    path = tmp_path/"ramp.jpg"
+    Image.fromarray(ramp).save(path, quality=100)
+    linear = read_image(path)
+    np.testing.assert_allclose(display_highlights(linear, linear), linear, atol=1e-6)
+    frame = Frame(linear, classify(linear))
+    for recipe in (RecipeV2(strength=0), RecipeV2()):
+        out = srgb_to_linear(render(frame, recipe, {}, audit=False).rgb)
+        assert out[:, -1].min() > .965
+    brighter = linear * 1.2
+    protected = display_highlights(brighter, linear)
+    normal = brighter.max(-1) <= .96
+    np.testing.assert_allclose(protected[normal], brighter[normal], atol=1e-6)
+    assert protected.max() <= 1 and np.all(protected[:, -6] < protected[:, -1])
+    for operator in ("filmic", "sigmoid"):
+        values = np.array([.18, 1., 2., 4.], np.float32)[None,:,None].repeat(3, axis=2)
+        mapped = display_transform(values, operator)[0,:,0]
+        assert mapped[0] == pytest.approx(.18) and mapped[1] > .92
+        assert np.all(np.diff(mapped)>0) and mapped[-1] < 1
+
+
+def test_ai_fallback_when_uninstalled(tmp_path, monkeypatch):
+    x = read_image(REAL_PHOTO)
+    monkeypatch.setattr(adaptive_lut, "MODEL_DIR", tmp_path)
+    assert adaptive_lut.predict(x) is None
+    frame = Frame(x, classify(x))
+    r = RecipeV2(scene_mode="landscape")
+    fallback = render(frame, r, {}, False).rgb
+    np.testing.assert_allclose(fallback, render(frame, r.patch({"ai_lut":False}), {}, False).rgb)
+    assert np.abs(fallback-linear_to_srgb(x)).mean() > .012
+
+
+def test_official_ai_lut_and_precision():
+    x = linear_to_srgb(read_image(REAL_PHOTO))
+    if not (adaptive_lut.MODEL_DIR/"classifier.pth").is_file():
+        pytest.skip("可选官方研究权重未安装")
+    lut = adaptive_lut.predict(x)
+    assert lut is not None and lut.table.shape == (33,33,33,3) and lut.table.dtype == np.float32
+    assert np.abs(lut.table-adaptive_lut.predict(x*.35).table).mean() > .008
+    encoded = np.broadcast_to(np.linspace(.1,.8,4096,dtype=np.float32)[None,:,None], (2,4096,3)).copy()
+    precise = lut.apply(encoded, 80)
+    fast = lut.apply(np.rint(encoded*255).astype(np.uint8), 80)
+    assert len(np.unique(np.rint(precise[...,1]*65535))) > 2200
+    assert np.abs(precise-fast.astype(np.float32)/255).mean() < .004
+
+
+@pytest.mark.parametrize("name", ["kodak-portra-400","kodak-gold-200","kodak-ektar-100",
+                                  "fuji-provia-100f","fuji-velvia-50","cinestill-800t"])
+def test_glassmeter_real_tables(name):
+    lut = film_table(name)
+    x = linear_to_srgb(read_image(REAL_PHOTO))
+    assert lut.table.shape == (33,33,33,3)
+    assert np.mean(np.abs(lut.apply(x)-x)) > .012
+    for mix in (32, 100):
+        fast = lut.apply(np.rint(x*255).astype(np.uint8), mix)
+        assert np.abs(fast.astype(np.float32)/255-lut.apply(x,mix)).mean() < .003
+
+
+def test_darkroom_tone_hues_wheels_texture():
+    base = RecipeV2(preset_id="commercial_noir")
+    x = np.tile(np.linspace(.001,.99,256,dtype=np.float32)[None,:,None], (20,1,3))
+    for field, index in [("blacks",0), ("shadows",16), ("highlights",143), ("whites",248)]:
+        result = darkroom.tone_zones(x, base.patch({field:35}), 1)
+        assert result[10,index,0] > x[10,index,0] + .009
+    y = read_image(REAL_PHOTO)
+    for hue in HUES:
+        index = HUES.index(hue)
+        angle = np.deg2rad(darkroom.CENTERS[index])
+        lab = np.tile(np.array([.62, .065*np.cos(angle), .065*np.sin(angle)],np.float32),(2,3,1))
+        color = darkroom.from_oklab(lab)
+        for op in ("hue","sat","lum"):
+            out = darkroom.color_mixer(color, base.patch({hue+"_"+op:30}), 1)
+            assert np.abs(to_oklab(color)-to_oklab(out)).max() > .012
+    split = darkroom.color_mixer(x, base.patch(dict(shadow_sat=40,highlight_sat=40,
+                                 shadow_hue=195,highlight_hue=35)), 1)
+    assert to_oklab(split)[10,15,1]<0 and to_oklab(split)[10,190,1]>0
+    assert np.abs(darkroom.atmosphere(y,.3,.4,None)-y).mean() > .005
+    seed = lambda: np.random.default_rng(100)
+    noisy = darkroom.add_grain(y,.6,seed())
+    np.testing.assert_array_equal(noisy, darkroom.add_grain(y,.6,seed()))
+    assert np.std(noisy-y) > .005
+
+
+def test_mkl_covariance_black_and_skin_seal():
+    x = read_image(REAL_PHOTO)
+    target = np.clip(x*[.25,1.3,.35]+.03,0,1).astype(np.float32)
+    src, dst = color_transfer.measure(x), color_transfer.measure(target)
+    m, offset = color_transfer.transport(src, dst)
+    np.testing.assert_allclose(m.T @ src.covariance @ m, dst.covariance, atol=1e-7)
+    np.testing.assert_allclose(src.mean @ m + offset, dst.mean, atol=1e-6)
+    black = np.zeros((3,4,3),np.float32)
+    mapping = color_transfer.transport(color_transfer.measure(black), dst)
+    assert np.isfinite(color_transfer.match(black,mapping,100)).all()
+    # A midtone skin swatch stays in gamut for both transformations.
+    patch = np.full((12,12,3), [.52,.24,.15],np.float32)
+    mkl = (m,offset)
+    unlocked = color_transfer.match(patch,mkl,100)
+    locked = color_transfer.match(patch,mkl,100,np.ones(patch.shape[:2],np.float32))
+    assert np.abs(to_oklab(unlocked)-to_oklab(patch)).mean() > .015
+    np.testing.assert_allclose(to_oklab(locked)[...,1:], to_oklab(patch)[...,1:], atol=2e-6)
+    np.testing.assert_array_equal(color_transfer.match(x,mkl,0),x)
+
+
+def test_eight_real_photo_looks_and_aliases():
+    x = read_image(REAL_PHOTO)
+    original = linear_to_srgb(x)
+    frame = Frame(x, classify(x))
+    variants = []
+    assert len(STYLES)==8 and RecipeV2().strength==80
+    for name in STYLES:
+        recipe = RecipeV2(preset_id=name)
+        rgb = render(frame,recipe,{},audit=False).rgb
+        variants.append(rgb)
+        assert np.isfinite(rgb).all() and 0<=rgb.min()<=rgb.max()<=1
+        assert np.mean(np.abs(rgb-original))*255>5, name
+        assert -10*np.log10(np.mean((rgb-original)**2))<30, name
+        for bright in (True,False):
+            def clipped(im):
+                return im.min(-1)>.996 if bright else im.max(-1)<.004
+            assert np.mean(clipped(rgb)&~clipped(original)) < .025, name
+    for a,b in combinations(variants,2):
+        assert np.mean(np.abs(a-b))*255 > 4
+    for alias,name in ALIASES.items():
+        assert RecipeV2(preset_id=alias)==RecipeV2(preset_id=name)
+
+
+def test_reference_api_is_revisioned_and_isolated():
+    client = TestClient(app)
+    presets = client.get("/api/v2/presets").json()
+    assert list(presets)==list(STYLES)
+    for name in presets:
+        assert client.get(f"/api/v2/presets/{name}/thumbnail.jpg").headers["content-type"]=="image/jpeg"
+    assert client.get("/api/v2/samples/portrait.jpg").status_code==200
+    origin = client.post("/api/v2/session", files={"image":("portrait.jpg",REAL_PHOTO.read_bytes())}).json()
+    base = "/api/v2/session/"+origin["session_id"]
+    ref = io.BytesIO()
+    Image.new("RGB",(32,32),(98,156,129)).save(ref,"PNG")
+    assert client.post(base+"/reference",files={"file":("bad.png",b"broken")}).status_code==422
+    applied = client.post(base+"/reference",files={"file":("mood.png",ref.getvalue())},data={"strength":"72"}).json()
+    rid = applied["recipe"]["reference_id"]
+    assert rid and applied["recipe"]["reference_strength"]==72 and applied["preview"]!=origin["preview"]
+    assert client.post(base+"/update",json={"reference_strength":0}).json()["preview"]==origin["preview"]
+    assert client.post(base+"/undo").json()["preview"]==applied["preview"]
+    assert client.delete(base+"/reference").json()["recipe"]["reference_id"] is None
+    assert client.post(base+"/undo").json()["recipe"]["reference_id"]==rid
+    assert client.post(base+"/export?format=tiff16").status_code==200
+    other = client.post("/api/v2/session",files={"image":("other.jpg",REAL_PHOTO.read_bytes())}).json()
+    assert client.post("/api/v2/session/"+other["session_id"]+"/update",json={"reference_id":rid}).status_code==422
+
+
+@pytest.mark.parametrize(("phrase","key","value"), [
+    ("胶片感","preset_id","gold_film"), ("电影感","preset_id","cinestill_cinema"),
+    ("日系","preset_id","fresh_jp_portrait"), ("去灰","dehaze",22),
+    ("肤色白皙红润","orange_lum",12), ("天空压暗","blue_lum",-12), ("暗部空气感","blacks",20)])
+def test_v3_offline_language(phrase,key,value):
+    assert offline(phrase, RecipeV2()).patch[key] == value

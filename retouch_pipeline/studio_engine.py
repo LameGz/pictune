@@ -15,12 +15,13 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from .color import (ICC, _tag_tiff, display_transform, linear_to_srgb,
+from . import adaptive_lut, color_transfer, darkroom
+from .color import (proxy_codes, proxy_linear, display_highlights, CubeLUT, ICC, _tag_tiff, display_transform, linear_to_srgb,
                     luminance, quantize, srgb_to_linear)
 from .config import RetouchConfig
 from .landscape import grade_landscape, landscape_masks
 from .portrait import guard_skin, portrait_base, portrait_masks, restore_detail, split_bands
-from .presets import STYLES
+from .presets import HUES, STYLES, film_table
 from .raw_io import RAW_FORMATS, decode, downsize
 from .recipe import RecipeV2
 from .runner import finish_commercial
@@ -51,6 +52,13 @@ class Frame:
     scene: object
     cache: dict = field(default_factory=dict)
 
+    raw: bool = False
+
+    def scene_referred(self):
+        if "scene_referred" not in self.cache:
+            self.cache["scene_referred"] = self.raw or self.linear.max() > 1.02
+        return self.cache["scene_referred"]
+
     def landscape(self):
         if "landscape" not in self.cache:
             self.cache["landscape"] = landscape_masks(self.linear)
@@ -64,7 +72,7 @@ class Frame:
     def texture(self, fine):
         # A superwhite sensor residual is not a bounded display quantity.
         # Measure it against the same reference view used by the original pane.
-        if self.linear.max() > 1:
+        if self.scene_referred():
             detail = display_transform(self.linear)-display_transform(fine)
         else:
             detail = self.linear-fine
@@ -77,54 +85,85 @@ class Result:
     rgb: np.ndarray  # display-encoded sRGB float32
     layers: dict
     qa: dict | None = None
+    color_engine: str | None = None
 
 
 def scene_for(frame, recipe):
-    if recipe.scene_mode != "auto":
-        return recipe.scene_mode
     if recipe.preset_id == "commercial_noir":
         return "commercial_coaxial"
+    if recipe.scene_mode != "auto":
+        return recipe.scene_mode
+    if recipe.preset_id in {"portra_portrait", "fresh_jp_portrait"}:
+        return "portrait_outdoor" if frame.scene.mode in {"landscape", "portrait_outdoor"} else "portrait"
+    if frame.scene.mode == "commercial_coaxial":
+        return "general"
     return frame.scene.mode
 
 
 def commercial(frame, r, tables, style, amount, audit):
     # At the recommended settings the original S0–S6 configuration is exact.
-    styled = r.preset_id != "smart_natural"
-    delta = (amount-.75)*.7
+    styled = r.preset_id != "ai_auto"
+    delta = (amount-.80)*.7
     exposure = r.brightness*.012 + (style.exposure*amount if styled else 0)
     cfg = RetouchConfig(theta_deg=r.theta_deg, feather_width_pct=r.feather_width_pct,
                         dark_ev=np.clip(r.dark_ev-delta+r.background_ev+exposure, -2.5, -.5),
                         bright_ev=np.clip(r.bright_ev+delta+exposure, .25, 1.5),
                         dehaze_strength=np.clip(.12+r.clarity*.0012, 0, .25))
     temp = r.warmth*.0026+(style.warmth*.16*amount if styled else 0)
-    key = (r.exposure_ev, r.wb_temp, r.wb_tint, cfg.theta_deg, cfg.dehaze_strength)
+    key = (r.exposure_ev, r.wb_temp, r.wb_tint, cfg.theta_deg, cfg.dehaze_strength, r.display_curve)
     prepared = frame.cache.get("commercial")
     if prepared is None or key != prepared[0]:
         wb = r.wb_temp*.18
         rgb = frame.linear * (2**r.exposure_ev*np.array([2**wb, 2**(r.wb_tint*.15), 2**-wb], np.float32))
-        if rgb.max() > 1:
-            rgb = display_transform(rgb)
+        if frame.scene_referred():
+            rgb = display_transform(rgb, r.display_curve)
+        else:
+            rgb = display_highlights(rgb, frame.linear)
         baseline = lock(rgb, cfg)
         analysis = analyze(baseline, cfg)
         base, cleanup = clean(baseline, analysis, cfg)
         prepared = key, baseline, analysis, base, cleanup
         frame.cache["commercial"] = prepared
     _, baseline, analysis, base, cleanup = prepared
+    # Keep the commercial default exact. Professional grading, when requested,
+    # modifies only the low band, so every S6 retry audits the actual proof.
+    creative = r.preset_id == "commercial_noir" and any((
+        r.ai_lut, r.auto_tone, r.highlights, r.shadows, r.whites, r.blacks,
+        r.dehaze, r.grain, r.shadow_sat, r.highlight_sat,
+        any(getattr(r, f"{h}_{op}") for h in HUES for op in ("hue", "sat", "lum")),
+    ))
     def finish_proof(tone):
         low = tone.low
         if temp:
             balanced = low*np.array([2**temp,1,2**-temp], np.float32)
             low = balanced*(luminance(low)/np.maximum(luminance(balanced),1e-8))[...,None]
-        if r.display_curve == "filmic":
-            low = display_transform(low, "filmic")
+        if creative:
+            low = darkroom.auto_tone(low, amount*r.auto_tone/100)
+            low = darkroom.tone_zones(low, r, amount)
+            low = darkroom.atmosphere(low, 0, amount*r.dehaze/100, None)
+            low = darkroom.color_mixer(low, r, amount)
+            low = display_highlights(low, tone.low)
+            if r.ai_lut:
+                if "commercial_adaptive" not in frame.cache:
+                    frame.cache["commercial_adaptive"] = adaptive_lut.predict(linear_to_srgb(baseline.base))
+                table = frame.cache["commercial_adaptive"]
+                if table is not None:
+                    low = srgb_to_linear(table.apply(linear_to_srgb(low), r.strength))
+            if r.grain:
+                low = srgb_to_linear(darkroom.add_grain(linear_to_srgb(low), amount*r.grain/100,
+                                                       np.random.default_rng(7981)))
         if r.lut_id:
             low = srgb_to_linear(tables[r.lut_id].apply(linear_to_srgb(low), r.lut_strength))
+        if r.reference_id:
+            target = tables[r.reference_id]
+            mapping = color_transfer.transport(color_transfer.measure(low), target)
+            low = color_transfer.match(low, mapping, r.reference_strength)
         tone.low = np.clip(low, np.minimum(baseline.base,1e-5-baseline.texture),
                            np.maximum(baseline.base,1-1e-5-baseline.texture))
         tone.candidate = tone.low+baseline.texture
         tone.proof16 = quantize(tone.candidate, 16)
         return tone
-    transform = finish_proof if temp or r.display_curve == "filmic" or r.lut_id else None
+    transform = finish_proof if creative or temp or r.lut_id or r.reference_id else None
     if audit:
         g, sc, tone, cfg, report = finish_commercial(baseline, analysis, base, cleanup, cfg, transform)
     else:
@@ -140,18 +179,17 @@ def commercial(frame, r, tables, style, amount, audit):
 
 
 def render(frame, r, tables, audit=True):
-    if r.lut_id and r.lut_id not in tables:
+    if r.lut_id and not isinstance(tables.get(r.lut_id), CubeLUT):
         raise ValueError("当前会话没有这份 LUT")
+    if r.reference_id and not isinstance(tables.get(r.reference_id), color_transfer.Distribution):
+        raise ValueError("当前会话没有这张参考图")
     scene = scene_for(frame, r)
-    if (scene == "commercial_coaxial" and audit) or max(frame.linear.shape[:2]) <= 512:
-        return render_layers(frame, r, tables, audit=audit)
-    # Estimate broad light/color corrections at a fixed angular scale. Apply those
-    # corrections to native pixels; shadows, highlights and the texture bypass are
-    # never enlarged from the analysis image. Master and proxy share this path.
-    edge = 320 if scene == "commercial_coaxial" else 512
+    if scene == "commercial_coaxial" and (audit or max(frame.linear.shape[:2]) <= 512):
+        return commercial(frame, r, tables, STYLES[r.preset_id], r.strength/100, audit)
+    edge = 320 if scene == "commercial_coaxial" else 448
     key = ("analysis_frame", edge)
     if key not in frame.cache:
-        frame.cache[key] = Frame(downsize(frame.linear, edge), frame.scene)
+        frame.cache[key] = Frame(downsize(frame.linear, edge), frame.scene, raw=frame.scene_referred())
     small = frame.cache[key]
     if scene == "commercial_coaxial":
         # Interactive proof while the native proxy S6 job is running. Transfer
@@ -171,87 +209,120 @@ def render(frame, r, tables, audit=True):
         np.clip(corrected, lower, upper, out=corrected)
         corrected += residual
         return Result(linear_to_srgb(corrected), proof.layers)
-    is_portrait = scene in {"portrait", "portrait_outdoor"}
-    graded = render_layers(small, r.patch({"lut_id": None}) if r.lut_id else r, tables,
-                           return_linear_base=True)
-    if is_portrait:
-        bands, masks = small.portrait()
-        reference = bands[0]+bands[1]
-    else:
-        reference = small.linear
-    reference = display_transform(reference, r.display_curve)
-    gain = (graded.rgb+.004)/(reference+.004)
-    height, width = frame.linear.shape[:2]
-    if is_portrait and "native_fine" not in frame.cache:
-        fine = cv2.GaussianBlur(frame.linear, (0,0), max(.5, min(height,width)*.0018))
-        frame.cache["native_fine"] = (fine, frame.texture(fine))
-    native, residual = frame.cache["native_fine"] if is_portrait else (frame.linear, None)
-    key = (is_portrait, r.display_curve)
-    cached = frame.cache.get("native_display")
-    if cached is None or cached[0] != key:
-        cached = key, display_transform(native, r.display_curve)
-        frame.cache["native_display"] = cached
-    base = cached[1]
-    gain = cv2.resize(gain, (width, height), interpolation=cv2.INTER_LINEAR)
-    base = np.clip((base+.004)*gain-.004, 0, 1)
-    if r.lut_id:
-        before_lut = base
-        base = srgb_to_linear(tables[r.lut_id].apply(linear_to_srgb(base), r.lut_strength))
-        if is_portrait:
-            skin = cv2.resize(masks["skin"], (width,height))
-            base = guard_skin(before_lut, base, skin, enabled=r.skin_guard)
-    if is_portrait:
-        base = restore_detail(base, residual)
-    return Result(np.clip(linear_to_srgb(base),0,1), graded.layers)
+    return render_photo(frame, small, scene, r, tables, precise=audit)
 
 
-def render_layers(frame, r, tables, return_linear_base=False, audit=True):
-    scene = scene_for(frame, r)
-    style, amount = STYLES[r.preset_id], r.strength/100
-    if scene == "commercial_coaxial":
-        return commercial(frame, r, tables, style, amount, audit)
-    rgb = frame.linear
+def render_photo(frame, small, scene, r, tables, precise):
+    amount = r.strength/100
+    style = STYLES[r.preset_id]
+    # Establish a common display-linear reference before creative grading.
+    if small.scene_referred():
+        key = ("developed", r.display_curve)
+        if key not in small.cache:
+            small.cache[key] = Frame(display_transform(small.linear, r.display_curve), small.scene)
+        small = small.cache[key]
+    src = small.linear
+    rgb = src
     layers = {}
-    bands = masks = None
+    masks = None
     if scene in {"portrait", "portrait_outdoor"}:
-        bands, masks = frame.portrait()
+        bands, masks = small.portrait()
         rgb = portrait_base(bands, masks, r, amount)
         layers.update(sculpt=masks["shape"], mask=masks["skin"])
+    reference = bands[0]+bands[1] if masks is not None else src
+    skin = masks["skin"] if masks is not None else None
     if scene in {"landscape", "portrait_outdoor"}:
-        land = frame.landscape()
-        scenic = amount*(1 if r.preset_id=="cinematic_landscape" else .38)
-        if masks is None:
-            rgb = grade_landscape(rgb, land, r, scenic)
-        else:
-            # The portrait pass already exposed the background. Apply sky and
-            # foliage decisions outside the protected face in an outdoor portrait.
-            outside = (1-np.maximum(masks["skin"], masks["face"]))[...,None]
-            landscape = grade_landscape(rgb, land, r.patch({"background_ev":0}), scenic)
-            rgb = rgb+(landscape-rgb)*outside
+        land = small.landscape()
+        graded = grade_landscape(rgb, land, r if masks is None else r.patch({"background_ev": 0}),
+                                 amount*(.72 if r.preset_id=="velvia_landscape" else .20))
+        rgb = graded if masks is None else rgb+(graded-rgb)*(1-np.maximum(skin, masks["face"]))[..., None]
         layers.update(sky=land["sky"], water=land["water"], foliage=land["foliage"])
         layers.setdefault("mask", land["sky"])
-    theta = frame.scene.theta if r.theta_deg=="auto" else r.theta_deg
-    light = global_field(rgb.shape[:2], theta, r)
+    theta = small.scene.theta if r.theta_deg=="auto" else r.theta_deg
+    light = global_field(src.shape[:2], theta, r)
     layers["light"] = (light-r.dark_ev)/(r.bright_ev-r.dark_ev)
-    temp = r.warmth*.003+r.wb_temp*.24+style.warmth*amount*.32
-    gains = np.exp2([temp, r.wb_tint*.18, -temp]).astype(np.float32)
-    ev = r.exposure_ev+r.brightness*.014+style.exposure*amount + light*(style.light*amount)
-    rgb = rgb*gains*np.exp2(ev)[..., None]
-    y = luminance(rgb)
-    contrast = style.contrast*amount+r.clarity*.002
-    rgb *= np.exp2(contrast*np.tanh(np.log2(np.maximum(y, .0001)/.18)))[...,None]
-    rgb += (rgb-luminance(rgb)[...,None])*style.color*amount
-    base = display_transform(rgb, r.display_curve)
+    temp = r.warmth*.003 + r.wb_temp*.24 + style.warmth*amount*.32
+    ev = r.exposure_ev + r.brightness*.014 + style.exposure*amount + light*(style.light*amount)
+    looks = []
+    if r.ai_lut and amount:
+        if "adaptive" not in small.cache:
+            small.cache["adaptive"] = adaptive_lut.predict(linear_to_srgb(src))
+        if small.cache["adaptive"] is not None:
+            looks.append((small.cache["adaptive"], r.strength))
+    rgb = darkroom.auto_tone(rgb, amount*r.auto_tone/100*(.10 if looks else 1))
+    rgb = rgb*np.exp2([temp, r.wb_tint*.18, -temp]).astype(np.float32)*np.exp2(ev)[..., None]
+    rgb = darkroom.tone_zones(rgb, r, amount)
+    rgb = darkroom.atmosphere(rgb, amount*r.clarity/100, amount*r.dehaze/100, skin)
+    rgb = darkroom.color_mixer(rgb, r, amount)
+    if style.film and amount:
+        looks.append((film_table(style.film), amount*style.film_mix))
     if r.lut_id:
-        base = srgb_to_linear(tables[r.lut_id].apply(linear_to_srgb(base), r.lut_strength))
-    if bands is not None:
-        base = guard_skin(bands[0]+bands[1], base, masks["skin"], r.skin_rosy, r.skin_guard)
-    if return_linear_base:
-        return Result(base, layers)
-    if bands is not None:
-        detail = frame.texture(bands[0]+bands[1]) if frame.linear.max()>1 else bands[2]
-        base = restore_detail(base, detail)
-    return Result(np.clip(linear_to_srgb(base), 0, 1), layers)
+        looks.append((tables[r.lut_id], r.lut_strength))
+
+    def apply_looks(linear, original, mask, high_precision):
+        if looks:
+            pre_lut = linear
+            if high_precision:
+                encoded = linear_to_srgb(linear)
+                for lut, mix in looks:
+                    encoded = lut.apply(encoded, mix)
+                linear = srgb_to_linear(encoded)
+            else:
+                pixels = proxy_codes(linear)
+                for lut, mix in looks:
+                    pixels = lut.apply8(pixels, mix)
+                linear = proxy_linear(pixels)
+            if r.ai_lut and not style.film and not r.lut_id:
+                # The learned look may dim even a neutral white card. Anchor the
+                # upper neutral ramp to the metered base (including manual EV).
+                neutral = np.minimum(np.minimum(pre_lut[..., 0], pre_lut[..., 1]), pre_lut[..., 2])
+                blend = np.clip((neutral-.68)/.31, 0, 1)
+                blend = blend*blend*(3-2*blend)
+                linear = linear + np.maximum(pre_lut-linear, 0)*blend[..., None]
+        if mask is not None and (r.skin_guard or r.skin_rosy):
+            # Gamut protection only affects covered skin pixels.
+            active = mask > .001
+            if active.any():
+                linear = linear.copy()
+                linear[active] = guard_skin(original[active], linear[active], mask[active],
+                                            r.skin_rosy, r.skin_guard)
+        return linear
+
+    mapping = None
+    if r.reference_id and r.reference_strength:
+        graded = apply_looks(display_highlights(rgb, reference), reference, skin, True)
+        mapping = color_transfer.transport(color_transfer.measure(graded), tables[r.reference_id])
+    height, width = frame.linear.shape[:2]
+    native = frame.linear
+    if frame.scene_referred():
+        native = display_transform(native, r.display_curve)
+    residual = None
+    if masks is not None:
+        key = r.display_curve if frame.scene_referred() else "display"
+        if frame.cache.get("fine_curve") != key:
+            fine = cv2.GaussianBlur(native, (0, 0), max(.5, min(height,width)*.0018))
+            frame.cache["native_fine"] = fine, native-fine
+            frame.cache["fine_curve"] = key
+        native, residual = frame.cache["native_fine"]
+        skin = cv2.resize(skin, (width,height))
+    # Apply neighborhood gains at native resolution, then evaluate each actual
+    # input pixel in the LUT. Master interpolation never passes through RGB8.
+    gain = cv2.resize((rgb+.004)/(reference+.004), (width, height))
+    output = np.empty_like(native)
+    rng = np.random.default_rng(7981)
+    for start in range(0, height, 192):
+        rows = slice(start, start+192)
+        base = native[rows]
+        linear = display_highlights((base+.004)*gain[rows]-.004, base)
+        mask = None if skin is None else skin[rows]
+        linear = apply_looks(linear, base, mask, precise)
+        if mapping is not None:
+            linear = color_transfer.match(linear, mapping, r.reference_strength, mask)
+        if residual is not None:
+            linear = restore_detail(linear, residual[rows])
+        output[rows] = darkroom.add_grain(linear_to_srgb(linear), amount*r.grain/100, rng)
+    engine = "adaptive_3dlut" if r.ai_lut and small.cache.get("adaptive") is not None and amount else "darkroom"
+    return Result(np.clip(output, 0, 1), layers, color_engine=engine)
 
 
 @dataclass(frozen=True)
@@ -261,7 +332,7 @@ class Revision:
 
 
 class Session:
-    def __init__(self, owner, source, name, master, meta):
+    def __init__(self, owner, source, name, master, meta, initial_preset="ai_auto"):
         self.owner, self.source, self.name = owner, source, name
         self.size = tuple(reversed(master.shape[:2]))
         self.id = uuid.uuid4().hex
@@ -270,12 +341,12 @@ class Session:
         self.origin_meta = meta
         proxy = downsize(master, 1280)
         self.scene = classify(proxy)
-        self.frame = Frame(proxy, self.scene)
+        self.frame = Frame(proxy, self.scene, raw=meta["kind"]=="RAW" and not meta["fallback_embedded_jpeg"])
         self.highlight_mode = "blend"
         self.meta = meta
-        self.original = image_url(jpeg(linear_to_srgb(display_transform(proxy)) if meta["kind"]=="RAW"
+        self.original = image_url(jpeg(linear_to_srgb(display_transform(proxy)) if self.frame.scene_referred()
                                               else linear_to_srgb(proxy)))
-        self.history = [Revision(RecipeV2(), self.scene.message)]
+        self.history = [Revision(RecipeV2(preset_id=initial_preset), self.scene.message)]
         self.cursor = 0
         self.api_config = None
         self.revision_number = 0
@@ -292,7 +363,7 @@ class Session:
         frame, meta = self.frame, self.meta
         if self.source.suffix.lower() in RAW_FORMATS and recipe.highlight_mode != self.highlight_mode:
             linear, meta = self.master(recipe)
-            frame = Frame(downsize(linear, 1280), self.scene)
+            frame = Frame(downsize(linear, 1280), self.scene, raw=not meta["fallback_embedded_jpeg"])
         return frame, meta
 
     def preview(self, recipe):
@@ -311,7 +382,7 @@ class Session:
                 return None
             if self.result.qa:
                 return self.payload()
-            frame = Frame(self.frame.linear, self.scene, self.frame.cache.copy())
+            frame = Frame(self.frame.linear, self.scene, self.frame.cache.copy(), self.frame.raw)
             recipe, tables = self.recipe, self.tables.copy()
         result = render(frame, recipe, tables)
         with self.lock:
@@ -338,6 +409,7 @@ class Session:
                        scene=scene_for(self.frame, self.recipe), detected_scene=self.scene.mode,
                        diagnosis=self.scene.message, recipe=self.recipe.model_dump(),
                        preview=image_url(self.encoded), preview_size=self.frame.linear.shape[1::-1],
+                       color_engine=self.result.color_engine or "commercial_s6",
                        render_ms=round(self.seconds*1000), summary=self.history[self.cursor].summary,
                        can_undo=self.cursor>0, can_redo=self.cursor<len(self.history)-1,
                        revision=self.revision_number, history=[n.summary for n in self.history],
@@ -347,8 +419,8 @@ class Session:
         return payload
 
     def full_result(self):
-        linear, _ = self.master(self.recipe)
-        frame = Frame(linear, self.scene)
+        linear, meta = self.master(self.recipe)
+        frame = Frame(linear, self.scene, raw=meta["kind"]=="RAW" and not meta["fallback_embedded_jpeg"])
         return linear, render(frame, self.recipe, self.tables)
 
     def export(self, fmt):
@@ -388,7 +460,7 @@ class SessionStore:
             session = copy.copy(template)
             session.id = uuid.uuid4().hex
             session.history = list(template.history)
-            session.frame = Frame(template.frame.linear, template.scene, template.frame.cache.copy())
+            session.frame = Frame(template.frame.linear, template.scene, template.frame.cache.copy(), template.frame.raw)
             session.lock, session.tables = threading.RLock(), {}
         else:
             session = self.load(upload, filename, None)
@@ -427,7 +499,8 @@ class SessionStore:
                 with source.open("wb") as out:
                     shutil.copyfileobj(upload, out)
             master, meta = decode(source)
-            session = Session(owner, source, Path(filename).name, master, meta)
+            session = Session(owner, source, Path(filename).name, master, meta,
+                              "commercial_noir" if demo_type=="commercial" else "ai_auto")
         except BaseException:
             owner.cleanup()
             raise

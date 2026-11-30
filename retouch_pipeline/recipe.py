@@ -1,14 +1,16 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .presets import ALIASES, STYLES, STYLE_FIELDS
 
 
 class RecipeV2(BaseModel):
     """One immutable revision. All scene controls are resolution independent."""
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
-    preset_id: Literal["smart_natural", "cinematic_landscape", "fresh_portrait",
-                       "editorial_portrait", "film_warm", "commercial_noir"] = "smart_natural"
-    strength: int = Field(75, ge=0, le=100)
+    preset_id: Literal["ai_auto", "portra_portrait", "fresh_jp_portrait", "velvia_landscape",
+                       "gold_film", "cinestill_cinema", "provia_clean", "commercial_noir"] = "ai_auto"
+    strength: int = Field(80, ge=0, le=100)
     brightness: int = Field(0, ge=-100, le=100)
     warmth: int = Field(0, ge=-100, le=100)
     clarity: int = Field(0, ge=-100, le=100)
@@ -39,5 +41,62 @@ class RecipeV2(BaseModel):
     lut_id: str | None = Field(None, max_length=64)
     lut_strength: int = Field(100, ge=0, le=100)
 
+    reference_id: str | None = Field(None, max_length=64)
+    reference_strength: int = Field(80, ge=0, le=100)
+    ai_lut: bool = False
+    auto_tone: int = Field(0, ge=0, le=100)
+    highlights: int = Field(0, ge=-100, le=100)
+    shadows: int = Field(0, ge=-100, le=100)
+    whites: int = Field(0, ge=-100, le=100)
+    blacks: int = Field(0, ge=-100, le=100)
+    dehaze: int = Field(0, ge=0, le=100)
+    grain: int = Field(0, ge=0, le=100)
+    shadow_hue: int = Field(0, ge=0, le=360)
+    shadow_sat: int = Field(0, ge=0, le=100)
+    highlight_hue: int = Field(0, ge=0, le=360)
+    highlight_sat: int = Field(0, ge=0, le=100)
+    red_hue: int = Field(0, ge=-180, le=180)
+    red_sat: int = Field(0, ge=-100, le=100)
+    red_lum: int = Field(0, ge=-100, le=100)
+    orange_hue: int = Field(0, ge=-180, le=180)
+    orange_sat: int = Field(0, ge=-100, le=100)
+    orange_lum: int = Field(0, ge=-100, le=100)
+    yellow_hue: int = Field(0, ge=-180, le=180)
+    yellow_sat: int = Field(0, ge=-100, le=100)
+    yellow_lum: int = Field(0, ge=-100, le=100)
+    green_hue: int = Field(0, ge=-180, le=180)
+    green_sat: int = Field(0, ge=-100, le=100)
+    green_lum: int = Field(0, ge=-100, le=100)
+    aqua_hue: int = Field(0, ge=-180, le=180)
+    aqua_sat: int = Field(0, ge=-100, le=100)
+    aqua_lum: int = Field(0, ge=-100, le=100)
+    blue_hue: int = Field(0, ge=-180, le=180)
+    blue_sat: int = Field(0, ge=-100, le=100)
+    blue_lum: int = Field(0, ge=-100, le=100)
+    purple_hue: int = Field(0, ge=-180, le=180)
+    purple_sat: int = Field(0, ge=-100, le=100)
+    purple_lum: int = Field(0, ge=-100, le=100)
+    magenta_hue: int = Field(0, ge=-180, le=180)
+    magenta_sat: int = Field(0, ge=-100, le=100)
+    magenta_lum: int = Field(0, ge=-100, le=100)
+
+    @model_validator(mode="before")
+    @classmethod
+    def preset_defaults(cls, data):
+        if not isinstance(data, dict):
+            return data
+        key = data.get("preset_id", "ai_auto")
+        if not isinstance(key, str):
+            raise ValueError("风格名称无效")
+        key = ALIASES.get(key, key)
+        if key not in STYLES:
+            raise ValueError("未知风格")
+        return STYLES[key].controls | data | {"preset_id": key}
+
     def patch(self, changes):
-        return RecipeV2.model_validate(self.model_dump() | changes)
+        values = self.model_dump()
+        key = changes.get("preset_id", self.preset_id)
+        if isinstance(key, str) and ALIASES.get(key, key) != self.preset_id:
+            for field in STYLE_FIELDS:
+                values.pop(field, None)
+        return RecipeV2.model_validate(values | changes)
