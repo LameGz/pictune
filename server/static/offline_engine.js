@@ -66,7 +66,9 @@ const Offline = (() => {
       return v - v * s * clamp(Math.min(k, 4 - k));
     });
   }
-  function nikonColor(s, input) {
+  const nikonKernels = new WeakMap();
+  function nikonKernel(s) {
+    if (nikonKernels.has(s)) return nikonKernels.get(s);
     const scale = s.flexible ? 1 : 100 / 3;
     const curve = (x) => {
       if (s.curve_raw.length) {
@@ -76,43 +78,56 @@ const Offline = (() => {
       }
       return s.curve_points.length ? NikonPC.interpolate(s.curve_points, x * 255) / 255 : x;
     };
-    const c = input.map(
-      (x) => (curve(x * 2 ** (s.brightness / 2)) - 0.5) * (1 + s.contrast * scale * 0.008) + 0.5,
-    );
-    const l = clamp(lum(c)),
-      dark = 1 - l;
-    const lift =
-      0.003 *
-      (s.blacks * dark ** 5 +
-        s.shadows * 4 * l * dark ** 3 +
-        s.highlights * 4 * l ** 3 * dark +
-        s.whites * l ** 5);
-    const [h, sat, v] = hsv(c.map((x) => clamp(x + lift)));
-    const centers = [0, 30, 60, 120, 180, 240, 270, 315, 360];
-    let i = 0;
-    while (h >= centers[i + 1]) i++;
-    const neutral = [0, 0, 0],
-      a = s.blender[NikonPC.colors[i]] || neutral,
-      b = s.blender[NikonPC.colors[(i + 1) % 8]] || neutral;
-    const t = (h - centers[i]) / (centers[i + 1] - centers[i]);
-    let out = rgb(
-      (h + mix(a[0], b[0], t) * 0.6 + s.hue * 5 + 360) % 360,
-      clamp(sat * (1 + (s.saturation * scale + mix(a[1], b[1], t)) * 0.01)),
-      clamp(v + mix(a[2], b[2], t) * 0.004 * sat),
-    );
-    if ([0x64d, 0x0d].includes(s.base)) out.fill(lum(out));
-    const level = clamp(l - s.balance * 0.003),
-      exp = 3 - s.blending * 0.02;
-    const weights = [level ** exp, 4 * level * (1 - level), (1 - level) ** exp];
-    NikonPC.zones.forEach((zone, j) => {
-      if (!s.grading[zone]) return;
-      const [angle, amount, light] = s.grading[zone],
-        color = rgb((angle + (amount < 0 ? 180 : 0)) % 360, 1, 1),
+    const gain = 2 ** (s.brightness / 2),
+      contrast = 1 + s.contrast * scale * 0.008;
+    const channel = (x) => (curve(x * gain) - 0.5) * contrast + 0.5;
+    const gridAxis = Array.from({ length: 33 }, (_, i) => channel(i / 32));
+    const centers = [0, 30, 60, 120, 180, 240, 270, 315, 360],
+      neutral = [0, 0, 0];
+    const mixer = NikonPC.colors.map((name) => s.blender[name] || neutral);
+    const wheels = NikonPC.zones.map((zone) => {
+      const [h, amount, light] = s.grading[zone] || neutral;
+      const color = rgb((h + (amount < 0 ? 180 : 0)) % 360, 1, 1),
         gray = lum(color);
-      for (let k = 0; k < 3; k++)
-        out[k] += weights[j] * ((color[k] - gray) * Math.abs(amount) * 0.003 + light * 0.0025);
+      return color.map((v) => (v - gray) * Math.abs(amount) * 0.003 + light * 0.0025);
     });
-    return out.map((v) => clamp(v));
+    const monochrome = [0x64d, 0x0d].includes(s.base),
+      exp = 3 - s.blending * 0.02;
+    function color(r, g, b, grid) {
+      const c = grid ? [gridAxis[r], gridAxis[g], gridAxis[b]] : [channel(r), channel(g), channel(b)];
+      const l = clamp(lum(c)),
+        dark = 1 - l;
+      const lift =
+        0.003 *
+        (s.blacks * dark ** 5 +
+          s.shadows * 4 * l * dark ** 3 +
+          s.highlights * 4 * l ** 3 * dark +
+          s.whites * l ** 5);
+      const [h, sat, v] = hsv(c.map((x) => clamp(x + lift)));
+      let i = 0;
+      while (h >= centers[i + 1]) i++;
+      const a = mixer[i],
+        next = mixer[(i + 1) % 8];
+      const t = (h - centers[i]) / (centers[i + 1] - centers[i]);
+      let out = rgb(
+        (h + mix(a[0], next[0], t) * 0.6 + s.hue * 5 + 360) % 360,
+        clamp(sat * (1 + (s.saturation * scale + mix(a[1], next[1], t)) * 0.01)),
+        clamp(v + mix(a[2], next[2], t) * 0.004 * sat),
+      );
+      if (monochrome) out.fill(lum(out));
+      const level = clamp(l - s.balance * 0.003);
+      const weights = [level ** exp, 4 * level * (1 - level), (1 - level) ** exp];
+      for (let k = 0; k < 3; k++)
+        out[k] = clamp(
+          out[k] + weights[0] * wheels[0][k] + weights[1] * wheels[1][k] + weights[2] * wheels[2][k],
+        );
+      return out;
+    }
+    nikonKernels.set(s, color);
+    return color;
+  }
+  function nikonColor(s, input) {
+    return nikonKernel(s)(input[0], input[1], input[2], false);
   }
   function lab(rgb) {
     const [r, g, b] = rgb.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
@@ -155,19 +170,23 @@ const Offline = (() => {
     if (!filmCache.has(asset.path)) {
       const res = await fetch(asset.path);
       if (!res.ok) throw Error("无法读取胶片色表");
-      filmCache.set(asset.path, parseCube(await res.text()));
+      const text = asset.path.endsWith(".cube.bin")
+        ? await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text()
+        : await res.text();
+      filmCache.set(asset.path, parseCube(text));
     }
     return filmCache.get(asset.path);
   }
   const nikonGrids = new WeakMap();
   function nikonGrid(spec) {
     if (!nikonGrids.has(spec)) {
-      const grid = new Float32Array(33 ** 3 * 3);
+      const grid = new Float32Array(33 ** 3 * 3),
+        color = nikonKernel(spec);
       let offset = 0;
       for (let b = 0; b <= 32; b++)
         for (let g = 0; g <= 32; g++)
           for (let r = 0; r <= 32; r++) {
-            grid.set(nikonColor(spec, [r / 32, g / 32, b / 32]), offset);
+            grid.set(color(r, g, b, true), offset);
             offset += 3;
           }
       nikonGrids.set(spec, grid);
@@ -176,7 +195,8 @@ const Offline = (() => {
   }
   async function transform(r, catalog, source, onGrid = false) {
     const filmId = r.film || catalog.styles[r.preset_id]?.film;
-    const table = filmId && !r.nikon ? await film(catalog.film_luts.find((f) => f.id === filmId)) : null;
+    const table =
+      r.cube || (filmId && !r.nikon ? await film(catalog.film_luts.find((f) => f.id === filmId)) : null);
     const scale = r.strength / 100,
       gain = 2 ** (r.brightness / 100),
       warm = 2 ** (r.warmth * 0.003);
@@ -184,7 +204,9 @@ const Offline = (() => {
       blend = r.reference_strength / 100;
     const exactFilm =
       table && table.size === 33 && table.low.every((v) => v === 0) && table.high.every((v) => v === 1);
-    const grid = onGrid ? (r.nikon ? nikonGrid(r.nikon) : exactFilm ? table.table : null) : null;
+    const grid = onGrid
+      ? r.previewGrid || (r.nikon ? nikonGrid(r.nikon) : exactFilm ? table.table : null)
+      : null;
     const gains = [warm * gain, gain, gain / warm];
     return (input, offset) => {
       let c = input;
@@ -193,7 +215,7 @@ const Offline = (() => {
       else if (table) c = lookup(table, c);
       else if (r.preset_id === "fresh_jp_portrait") c = c.map((v, i) => v * 0.94 + [0.09, 0.1, 0.08][i]);
       else if (r.preset_id === "commercial_noir") c = c.map((v) => (v - 0.48) * 1.22 + 0.4);
-      else c = c.map((v) => v + 0.08 * v * (1 - v));
+      else if (r.preset_id !== "original") c = c.map((v) => v + 0.08 * v * (1 - v));
       c = c.map((v, i) => clamp(mix(input[i], v, scale) * gains[i]));
       if (r.contrast) c = c.map((v) => clamp((v - 0.5) * (1 + r.contrast / 100) + 0.5));
       if (r.blue || r.rosy) {
@@ -220,6 +242,21 @@ const Offline = (() => {
   }
   // Compile complex color operations once per edit. The image loop only interpolates.
   async function compile(recipe, catalog, source) {
+    if (
+      (recipe.previewGrid || recipe.nikon) &&
+      recipe.strength === 100 &&
+      !recipe.brightness &&
+      !recipe.warmth &&
+      !recipe.reference &&
+      !recipe.blue &&
+      !recipe.rosy &&
+      !recipe.contrast
+    ) {
+      const values = recipe.previewGrid || nikonGrid(recipe.nikon),
+        table = new Float32Array(values.length);
+      for (let i = 0; i < table.length; i++) table[i] = values[i] * 255;
+      return table;
+    }
     const fn = await transform(recipe, catalog, source, true),
       n = 33,
       table = new Float32Array(n ** 3 * 3);
@@ -316,7 +353,7 @@ const Offline = (() => {
     const spatial = r.nikon || {};
     return NikonPC.encode0300(
       {
-        base: spatial.flexible ? 1 : spatial.base,
+        base: spatial.version === "0310" ? 1 : spatial.base,
         curve_points,
         curve_raw,
         hue: clamp(hueError / Math.max(0.001, hueWeight) / 5, -3, 3),

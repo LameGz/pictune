@@ -1,0 +1,73 @@
+name: Build PicTune Pocket APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server/static/mobile/**'
+      - 'server/static/np3_browser.js'
+      - 'server/static/offline_engine.js'
+      - 'server/static/offline_manifest.json'
+      - 'server/static/icon*'
+      - 'retouch_pipeline/assets/**'
+      - 'retouch_pipeline/nikon_np3.py'
+      - 'scripts/build_mobile_app.py'
+      - 'scripts/bake_mobile_previews.mjs'
+      - 'scripts/sync_nikon_np3_pack.py'
+      - 'android_shell/**'
+      - '.github/workflows/build-android-apk.yml'
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: android_shell/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Select runner Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0'
+      - run: node scripts/bake_mobile_previews.mjs
+      - run: python scripts/build_mobile_app.py
+      - name: Generate and sync fresh native project
+        working-directory: android_shell
+        run: |
+          npm ci
+          npx cap add android
+          npx cap sync android
+          node prepare.mjs
+      - name: Assemble debug APK
+        working-directory: android_shell/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/PicTune-Pocket-Android.apk"
+      - name: Verify all offline assets inside the signed package
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root = Path("dist_mobile")
+          with ZipFile("PicTune-Pocket-Android.apk") as apk:
+              for path in root.rglob("*"):
+                  if path.is_file():
+                      name = "assets/public/" + path.relative_to(root).as_posix()
+                      assert apk.read(name) == path.read_bytes(), name
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PicTune-Pocket-Android
+          path: PicTune-Pocket-Android.apk
+          if-no-files-found: error

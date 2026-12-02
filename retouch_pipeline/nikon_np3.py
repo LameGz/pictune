@@ -5,6 +5,7 @@ Flexible Color codec, b-z's NP3 reader and traditional Picture Control records.
 Original files live separately in the library; conversions author a new file.
 """
 import io
+import json
 from pathlib import Path
 import struct
 import zipfile
@@ -134,6 +135,13 @@ def parse_nikon_pc(data: bytes) -> NikonRecipeSpec:
         if max(spec.curve_raw) > 32767:
             raise ValueError("曲线采样值超出范围")
     return spec
+
+
+def bundled_cloud_recipes():
+    """Yield the upstream metadata and unchanged camera bytes for library seeding."""
+    folder = Path(__file__).parent / "assets/nikon_cloud_pack"
+    for item in json.loads((folder / "catalog.json").read_text(encoding="utf-8")):
+        yield item, (folder / item["file"]).read_bytes()
 
 
 def limit(value, low, high):

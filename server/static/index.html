@@ -21,6 +21,7 @@
       </div>
       <span id="photoInfo"></span>
       <nav>
+        <button id="mobileEntry" type="button" onclick="location.assign(location.pathname.startsWith('/static/') ? '/mobile/' : './mobile/')">📱 切换极简手机版</button>
         <div class="history">
           <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>
         </div>

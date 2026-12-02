@@ -285,7 +285,8 @@ def test_all_api_routes_and_persistence(library,tmp_path):
         assert not client.post(v+"/sync/ftp/stop").json()["running"]
         recipes = v+"/nikon/recipes"
         builtins = client.get(recipes).json()
-        assert len(builtins)==6
+        assert sum(r["source"] == "builtin" for r in builtins) == 6
+        assert sum(r["source"] == "Timor88/NikonNP3" for r in builtins) == 32
         portra = next(r for r in builtins if r["name"]=="Portra 400")
         download = recipes+"/"+portra["id"]+"/download"
         original = client.get(download).content

@@ -1,4 +1,5 @@
 import json
+import mimetypes
 import os
 import platform
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 from threading import Semaphore
 
 import cv2
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,6 +22,7 @@ from pydantic import ValidationError
 
 from retouch_pipeline.config import RetouchConfig,ROOT,SPEC
 from retouch_pipeline.runner import FILES,generate_demo_image,run_pipeline
+from scripts.build_mobile_app import resources as pocket_resources
 from .studio import router as studio_router, store
 from .sync_cloud import router as sync_router
 
@@ -50,9 +52,33 @@ app.mount("/static", StaticFiles(directory=ROOT/"server/static", html=True), nam
 slot = Semaphore(1)
 
 
-@app.get("/")
-def index():
+mobile_files = lru_cache(maxsize=1)(pocket_resources)
+
+
+@app.get("/mobile")
+def mobile_entry():
+    return RedirectResponse("/mobile/")
+
+
+@app.get("/mobile/{asset:path}")
+def mobile(asset: str):
+    key = asset or "index.html"
+    data = mobile_files().get(key)
+    if data is None:
+        raise HTTPException(404)
+    mime = "text/javascript" if key.endswith(".js") else mimetypes.guess_type(key)[0]
+    return Response(data, media_type=mime or "application/octet-stream")
+
+
+@app.get("/studio")
+def desktop():
     return RedirectResponse("/static/")
+
+
+@app.get("/")
+def index(request: Request):
+    phone = re.search(r"Android|iPhone|Mobile", request.headers.get("user-agent", ""), re.I)
+    return RedirectResponse("/mobile/" if phone else "/static/")
 
 
 @app.get("/architecture")

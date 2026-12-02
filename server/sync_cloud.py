@@ -14,8 +14,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Qu
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from retouch_pipeline.color import CubeLUT
 from retouch_pipeline.camera_sync import NikonFTPReceiver, WindowsShellCameraSync, import_from_folder
-from retouch_pipeline.library import PhotoLibrary
+from retouch_pipeline.library import PhotoLibrary, photo_preview
 from retouch_pipeline.nikon_np3 import (MAX_PC, export_with_report, import_recipes,
                                         np3_to_recipe_patch, parse_nikon_pc)
 from retouch_pipeline.recipe import RecipeV2
@@ -115,6 +116,19 @@ def thumb(asset_id: str, api=Depends(backend)):
     with checked():
         row = api.library.asset(asset_id)
         return FileResponse(api.library.root / row["thumb_path"],media_type="image/jpeg")
+
+
+@router.get("/library/assets/{asset_id}/photo")
+def mobile_photo(asset_id: str, api=Depends(backend)):
+    from io import BytesIO
+    with checked():
+        row = api.library.asset(asset_id)
+        path = api.library.root / row["file_path"]
+        if path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
+            return FileResponse(path)
+        with BytesIO() as out:
+            photo_preview(path, out, edge=4096)
+            return Response(out.getvalue(), media_type="image/jpeg")
 
 
 @router.post("/library/assets/{asset_id}/open")
@@ -227,6 +241,26 @@ async def events(api=Depends(backend)):
 @router.get("/nikon/recipes")
 def recipes(api=Depends(backend)):
     return api.library.recipes()
+
+
+@router.post("/nikon/cubes/import")
+def upload_cube(file: UploadFile=File(...), api=Depends(backend)):
+    with checked():
+        name = Path(file.filename or "").name
+        if Path(name).suffix.lower() != ".cube":
+            raise ValueError("请选择 .cube 文件")
+        data = file.file.read(32 * MAX_PC + 1)
+        if len(data) > 32 * MAX_PC:
+            raise HTTPException(413, "色表超过 32 MB")
+        CubeLUT(data.decode("utf-8-sig"))
+        folder = api.library.root / "cubes"
+        folder.mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=api.library.staging_root) as stage:
+            staged = Path(stage) / "table.cube"
+            staged.write_bytes(data)
+            dest = folder / (str(uuid4()) + "-" + name)
+            staged.replace(dest)
+        return {"file": dest.relative_to(api.library.root).as_posix()}
 
 
 @router.post("/nikon/recipes/import")

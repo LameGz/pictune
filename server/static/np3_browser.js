@@ -179,7 +179,7 @@ const NikonPC = (() => {
       [c, d] = points[i];
     return b + ((d - b) * (x - a)) / (c - a);
   }
-  async function unpack(file) {
+  async function unpack(file, includeCubes = false) {
     check(file.size <= 32 * limit, "配方包超过 32 MB");
     const b = new Uint8Array(await file.arrayBuffer());
     if (!/\.zip$/i.test(file.name)) return [{ name: file.name, data: b }];
@@ -206,9 +206,10 @@ const NikonPC = (() => {
         n = u16(pos + 28),
         name = string(b.slice(pos + 46, pos + 46 + n));
       pos += 46 + n + u16(pos + 30) + u16(pos + 32);
-      if (!/\.(np3|ncp)$/i.test(name)) continue;
+      const cube = includeCubes && /\.cube$/i.test(name);
+      if (!cube && !/\.(np3|ncp)$/i.test(name)) continue;
       total += size;
-      check(result.length < 1024 && size <= limit && total <= 32 * limit, "配方包过大");
+      check(result.length < 1024 && size <= (cube ? 32 * limit : limit) && total <= 32 * limit, "配方包过大");
       check(!(flag & 1) && [0, 8].includes(method), "请选择未加密的 Store 或 Deflate ZIP 包");
       check(offset + 30 <= end && u32(offset) === 0x04034b50);
       const start = offset + 30 + u16(offset + 26) + u16(offset + 28);
@@ -237,7 +238,7 @@ const NikonPC = (() => {
       check(data.length === size);
       result.push({ name: name.split(/[\\/]/).pop(), data });
     }
-    check(result.length, "压缩包中没有 NP3 或 NCP 配方");
+    check(result.length, includeCubes ? "包中没有 NP3、NCP 或 cube" : "压缩包中没有 NP3 或 NCP 配方");
     return result;
   }
   return { parse, encode0300, unpack, interpolate, colors, zones };

@@ -1,4 +1,14 @@
-# 光影修图室 · PicTune
+# PicTune Pocket · 尼康滤镜
+
+**安卓 APK**　在 [APK 构建记录](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml) 打开成功的运行，下载 Artifacts 下的 `PicTune-Pocket-Android`，解压后在手机上安装 `PicTune-Pocket-Android.apk`。首次安装时允许当前文件管理器安装应用。仓库维护者可用 **Run workflow** 构建当前分支。
+
+**离线套色**　打开照片或试一张样片，在 32 套尼康云创配方和 6 套 GlassMeter 胶片 LUT 中选一套。长按看原图，拖动浓淡，点「存高清图」导出原尺寸 JPG。安卓 10 及以上直接存入 `Pictures/PicTune/`。云创库支持收藏、搜索和导入。 [32 套配方及作者](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)
+
+**Z30 与读卡器**　在「同步」选择 USB-C 读卡器的 DCIM 目录，或连接插有 Z30 的电脑，扫描相机并浏览已同步相册。NEF 使用电脑生成的高清 JPEG 预览。导出机内配方后，将 `PICCON01.NP3` 复制到 SD 卡的 `NIKON/CUSTOMPC/`。Z30 使用 0300 格式，0310 的分色与 LUT 会拟合为机内曲线和可表示参数。
+
+**网页入口**　启动现有服务后访问 `/mobile/`。桌面专业版位于 `/studio`。独立静态包用 `python scripts/build_mobile_app.py` 生成到 `dist_mobile/`。安装、PWA、局域网和本地打包步骤见 [安卓使用指南](android_shell/README.md)。
+
+## 桌面专业版 · 光影修图室
 
 拖入照片就能看到第一次调整。选风格、拉滑块、说一句想怎么改，最后用原图尺寸保存。默认「✨ AI 一键变好看」使用 80% 强度，照片和参考图由本机处理，原件始终保留。
 

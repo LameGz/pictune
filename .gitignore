@@ -9,6 +9,7 @@ models/
 skills_hub/
 /data/
 /dist_offline/
+/dist_mobile/
 /android_shell/node_modules/
 /android_shell/android/
 

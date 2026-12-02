@@ -1,29 +1,44 @@
-# 安卓使用指南
+# PicTune Pocket 安卓安装与 Z30 同步
 
-## 方式 A · 安装离线 PWA
+## 下载 APK
 
-1. 在项目根目录运行 `python scripts/build_offline_web.py`。将生成的 `dist_offline` **目录内容**部署到 HTTPS 静态站，支持 GitHub Pages 或 Cloudflare Pages 的子路径部署。开发机可用 `python -m http.server 8890 --directory dist_offline`，从该机的 localhost 打开。
-2. 用安卓 Chrome 打开站点。在「同步与设置」看到“本机离线资源已就绪”后，点「安装到手机桌面」，或用浏览器菜单安装。此时可关闭网络、重开应用，再选照片和配方。
-3. USB-C 读卡器插入手机，点「照片库 → 选照片 / USB-C 读卡器导入」，在系统文件选择器打开 SD 卡的 DCIM 目录。建议 Z30 拍 RAW + JPEG，外出先修 JPEG，回到电脑再显影 NEF。安卓系统必须能挂载读卡器。
-4. 点「保存高清照片」下载原尺寸 JPG。浏览器决定下载位置，通常在“下载”里，相册可通过文件管理器导入。浏览器清除站点数据会移除本机最近照片与导入的配方，重要原件和成片请另存。
+在 [GitHub Actions 构建记录](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml) 选择成功的运行，下载 **PicTune-Pocket-Android** Artifact，解压后打开 **PicTune-Pocket-Android.apk**。安卓提示时，为当前文件管理器开启「安装未知应用」。维护者可手动运行工作流，相关代码推送到 main 时也会自动构建。云端调试签名可能随构建改变，如遇签名冲突，请先备份本机导入的配方再决定是否卸载旧版。
 
-## 方式 B · 三条命令生成独立离线 APK
+## 离线套色与导出
 
-构建机需要 Python 3、Node.js 20+、JDK 21 和 Android SDK Platform 35 / Build Tools。配置好 JAVA_HOME、ANDROID_HOME。首次安装 npm 包和 Gradle 依赖需要联网，APK 内置全部网页和调色资源。
+- 「滤镜」可从相册选图，或用风光、人像、街景样片试玩。内置 32 套尼康云创 NP3 和 6 套 GlassMeter 33³ LUT。长按预览可看原图，也可打开分屏并拖动分界线。浓淡默认 100%，明暗、冷暖在「微调」内。
+- 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。配方署名见 [来源清单](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)。
+- Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。
+- 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。0310 灵活色彩和胶片色表会拟合为 Z30 兼容的 0300 曲线、饱和度与色相，手机渲染与机内显影可能有差异。
 
-从项目根目录运行：
+## 读卡器和电脑同步
+
+安卓连接 USB-C 读卡器，在「同步」选择系统文件选择器中的 SD 卡 DCIM 目录，点缩略图即可调色。网页可多选照片。建议 Z30 拍摄 RAW + JPEG，外出用 JPEG，NEF 可通过电脑拉取高清预览。
+
+电脑接上 Z30 并启动现有 PicTune 服务。示例端口 8891。APK 使用的前端源是 `https://localhost`。对于 HTTPS 静态站，把其源也加入 `PICTUNE_WEB_ORIGINS`（用逗号分隔）。
 
 ```powershell
+$env:PICTUNE_WEB_ORIGINS = "https://localhost"
+python -m retouch_pipeline serve --host 0.0.0.0 --port 8891
+```
+
+在手机「同步」填入电脑地址，例如 `http://192.168.1.20:8891`，点「测试连接」。可扫描 USB Z30、发起增量同步、按拍摄日期浏览电脑相册，并把导入的配方同步到电脑。电脑端收到的 cube 原件在照片库的 `cubes/` 下。HTTPS 网页连接电脑时可使用 Tailscale Serve 的 HTTPS 地址。离线启动不探测电脑。
+
+## 本地构建
+
+仅生成原生工程需要 Python 3、Node 20 和 npm。实际编译需要 JDK 17 与 Android SDK Platform 34 / Build Tools 34.0.0。请配置 JAVA_HOME 和 ANDROID_HOME。
+
+```sh
 cd android_shell
-npm install --no-package-lock
+npm ci
+npm run prepare:android
 npm run apk
 ```
 
-调试安装包位于 `android/app/build/outputs/apk/debug/app-debug.apk`。构建脚本先生成静态包，再创建或同步 Capacitor 原生工程，最后运行 Gradle。只想准备 Android Studio 工程可运行 `npm run prepare:android`。Android 10 及以上，壳内 JPG 直接保存到“图片/PicTune”，机内配方保存到“下载/PicTune”。更早版本会弹出系统位置选择器。
+原生工程在 `android_shell/android/`，调试 APK 在 `android_shell/android/app/build/outputs/apk/debug/app-debug.apk`。首次 Gradle 编译需要联网取得依赖。
 
-## 手机连接电脑
+## 网页与主屏安装
 
-- 在可信网络上运行 `python -m retouch_pipeline serve --host 0.0.0.0 --port 8891`，只向需要访问的局域网或 Tailscale 设备开放对应端口。两端连接同一 Wi-Fi 时，安卓壳的「同步与设置 → 电脑主机」填写电脑局域网地址，例如 `http://192.168.1.20:8891`。
-- 独立静态站和安卓壳使用跨源 API。启动后端前将环境变量 `PICTUNE_WEB_ORIGINS` 设成可信前端的完整源（多个源用逗号分隔），例如 `https://用户名.github.io,https://localhost`。安卓壳默认源为 `https://localhost`。直接打开后端网页时使用同源 API。
-- HTTPS 网页请填写 HTTPS 主机地址。外出时可在手机和电脑登录同一 Tailscale 网络，使用电脑的 Tailscale Serve HTTPS 地址转发到本机后端。在手机端填该地址并点「测试连接」。连接成功后可用电脑照片库、RAW、AI、TIFF 和 USB 同步。Z30 与电脑使用 USB 数据线连接；FTP 收件箱供其他支持 FTP 的设备使用。
-- 尼康云创支持单个 NP3 / NCP 和 Store / Deflate ZIP 包。原件下载保留未知字段。Z30 选择「导出 Z30 机内版」，再将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC`，在「管理优化校准 → 载入/保存」载入。可用其他未占用的 PICCON 编号。0310 的八色与分区调色转换为 0300 可表示的曲线、色相和饱和度，机内效果为近似值。
+在仓库根目录运行 `python scripts/build_mobile_app.py`，将 `dist_mobile/` 的内容部署到 HTTPS，或用 `python -m http.server 8890 --directory dist_mobile` 在本机测试。首次完整打开后，服务工作线程缓存所有配方、色表和页面。用浏览器菜单安装到主屏。清除站点数据会删除本机导入的配方和收藏。
+
+如需 GitHub Pages，将仓库 Pages 来源设为 GitHub Actions，再手动运行 **Deploy PicTune Pocket Pages**。将仓库变量 `PICTUNE_DEPLOY_PAGES` 设为 `true` 可启用相关改动推送后的自动部署。

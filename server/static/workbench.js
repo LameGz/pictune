@@ -481,7 +481,7 @@ async function loadLibrary() {
 let recipesTicket = 0;
 async function loadRecipes() {
   const ticket = ++recipesTicket;
-  const local = await Offline.records("recipes");
+  const local = (await Offline.records("recipes")).filter(r => r.spec);
   let rows;
   if (connected) {
     rows = (await json(api + "/nikon/recipes")).map((r) => ({

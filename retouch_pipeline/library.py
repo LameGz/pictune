@@ -58,7 +58,7 @@ def identical(left, right):
         return not b.read(1)
 
 
-def photo_preview(path, target):
+def photo_preview(path, target, edge=400):
     timestamp = datetime.fromtimestamp(path.stat().st_mtime)
     model = ""
     image = None
@@ -95,11 +95,14 @@ def photo_preview(path, target):
                     else:
                         image = Image.fromarray(thumb.data)
                 except (rawpy.LibRawError, OSError):
-                    image = Image.fromarray(raw.postprocess(half_size=True, use_camera_wb=True))
+                    image = None
+                if image is None or (edge > 400 and max(image.size) < min(edge, max(width, height))):
+                    half = edge <= max(width, height) // 2
+                    image = Image.fromarray(raw.postprocess(half_size=half, use_camera_wb=True))
         except rawpy.LibRawError as exc:
             raise ValueError("无法解码 RAW") from exc
-    image.thumbnail((400, 400), Image.Resampling.LANCZOS)
-    image.convert("RGB").save(target, format="JPEG", quality=85)
+    image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+    image.convert("RGB").save(target, format="JPEG", quality=94 if edge > 400 else 85)
     return timestamp.isoformat(timespec="seconds"), model, width, height
 
 
@@ -135,6 +138,10 @@ class PhotoLibrary:
                   "fuji-provia-100f":"清透自然", "cinestill-800t":"青橙电影", "kodak-ektar-100":"鲜明胶片"}
         for file in sorted(BUILTINS.glob("*.NP3")):
             self.save_pc(file.read_bytes(), "builtin", "builtin-" + file.stem, [labels[file.stem]])
+
+        from .nikon_np3 import bundled_cloud_recipes
+        for item, raw in bundled_cloud_recipes():
+            self.save_pc(raw, item["source"], item["id"], item["tags"])
 
     @contextmanager
     def connection(self, write=False):

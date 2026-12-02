@@ -1,0 +1,47 @@
+name: Deploy PicTune Pocket Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server/static/mobile/**'
+      - 'server/static/np3_browser.js'
+      - 'server/static/offline_engine.js'
+      - 'server/static/offline_manifest.json'
+      - 'server/static/icon*'
+      - 'retouch_pipeline/assets/**'
+      - 'retouch_pipeline/nikon_np3.py'
+      - 'scripts/build_mobile_app.py'
+      - 'scripts/bake_mobile_previews.mjs'
+      - 'scripts/sync_nikon_np3_pack.py'
+      - '.github/workflows/deploy-pages.yml'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pictune-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.PICTUNE_DEPLOY_PAGES == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node scripts/bake_mobile_previews.mjs
+      - run: python scripts/build_mobile_app.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist_mobile
+      - id: deployment
+        uses: actions/deploy-pages@v4

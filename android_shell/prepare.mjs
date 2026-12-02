@@ -18,10 +18,18 @@ if (process.argv.includes("--apk")) {
   if (!fs.existsSync("android")) run(process.execPath, [cli, "add", "android"]);
   run(process.execPath, [cli, "sync", "android"]);
   const java = "android/app/src/main/java/com/pictune/studio";
-  for (const name of ["MainActivity.java", "PhotoExport.java"]) {
+  for (const name of ["MainActivity.java", "PhotoExport.java", "CameraFolderPicker.java"]) {
     const target = path.join(java, name),
       data = fs.readFileSync(path.join("native", name));
     if (!fs.existsSync(target) || !fs.readFileSync(target).equals(data)) fs.writeFileSync(target, data);
+  }
+  const res = "android/app/src/main/res";
+  const icon = fs.readFileSync("../dist_mobile/icon-512.png");
+  for (const dir of fs.readdirSync(res).filter(name => /^mipmap-.*dpi$/.test(name))) {
+    for (const file of ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]) {
+      const target = path.join(res, dir, file);
+      if (!fs.existsSync(target) || !fs.readFileSync(target).equals(icon)) fs.writeFileSync(target, icon);
+    }
   }
   const manifest = "android/app/src/main/AndroidManifest.xml",
     xml = fs.readFileSync(manifest, "utf8");
