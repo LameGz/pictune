@@ -163,12 +163,12 @@ class PhotoLibrary:
         return None
 
     def ingest_file(self, path, source_kind="upload", relative_source_path=None,
-                    camera_model="", source_root=""):
+                    camera_model="", source_root="", capture_date=""):
         path = Path(path)
         relative = Path(relative_source_path or path.name)
         if path.suffix.lower() not in MEDIA or relative.name != path.name:
             raise ValueError("无效的媒体名称或格式")
-        if source_kind not in {"usb_z30", "ftp", "folder", "upload"}:
+        if source_kind not in {"usb_z30", "wifi_z30", "ftp", "folder", "upload"}:
             raise ValueError("未知来源")
         with TemporaryDirectory(dir=self.staging_root) as temp:
             staged = Path(temp) / path.name
@@ -188,6 +188,8 @@ class PhotoLibrary:
                     if existing:
                         return existing
                     shot, model, width, height = photo_preview(staged, thumb)
+                    if capture_date:
+                        shot = datetime.fromisoformat(capture_date).isoformat(timespec="seconds")
                     day = shot[:10]
                     folder = self.root / day
                     folder.mkdir(exist_ok=True)

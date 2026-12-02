@@ -7,18 +7,20 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 process.chdir(root);
 const win = process.platform === "win32";
 function run(cmd, args, cwd = root) {
-  const r = spawnSync(cmd, args, { cwd, stdio: "inherit", shell: win && cmd.endsWith(".bat") });
+  const r = spawnSync(cmd, args, { cwd, stdio: "inherit" });
   if (r.error) throw r.error;
   if (r.status !== 0) process.exit(r.status || 1);
 }
 if (process.argv.includes("--apk")) {
-  run(win ? "gradlew.bat" : "./gradlew", ["assembleDebug"], path.join(root, "android"));
+  const project = path.join(root, "android");
+  if (win) run(process.env.ComSpec || "cmd.exe", ["/d", "/c", ".\\gradlew.bat", "assembleDebug"], project);
+  else run("./gradlew", ["assembleDebug"], project);
 } else {
   const cli = "node_modules/@capacitor/cli/bin/capacitor";
   if (!fs.existsSync("android")) run(process.execPath, [cli, "add", "android"]);
   run(process.execPath, [cli, "sync", "android"]);
   const java = "android/app/src/main/java/com/pictune/studio";
-  for (const name of ["MainActivity.java", "PhotoExport.java", "CameraFolderPicker.java"]) {
+  for (const name of ["MainActivity.java", "PhotoExport.java", "CameraFolderPicker.java", "NikonPtpWifi.java"]) {
     const target = path.join(java, name),
       data = fs.readFileSync(path.join("native", name));
     if (!fs.existsSync(target) || !fs.readFileSync(target).equals(data)) fs.writeFileSync(target, data);
@@ -31,11 +33,15 @@ if (process.argv.includes("--apk")) {
       if (!fs.existsSync(target) || !fs.readFileSync(target).equals(icon)) fs.writeFileSync(target, icon);
     }
   }
-  const manifest = "android/app/src/main/AndroidManifest.xml",
-    xml = fs.readFileSync(manifest, "utf8");
+  const manifest = "android/app/src/main/AndroidManifest.xml";
+  const before = fs.readFileSync(manifest, "utf8");
+  let xml = before;
   if (!xml.includes("android:usesCleartextTraffic="))
-    fs.writeFileSync(
-      manifest,
-      xml.replace("<application", '<application android:usesCleartextTraffic="true"'),
-    );
+    xml = xml.replace("<application", '<application android:usesCleartextTraffic="true"');
+  for (const permission of ["INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_STATE"]) {
+    const name = "android.permission." + permission;
+    if (!xml.includes('"' + name + '"'))
+      xml = xml.replace("</manifest>", '    <uses-permission android:name="' + name + '" />\n</manifest>');
+  }
+  if (before !== xml) fs.writeFileSync(manifest, xml, "utf8");
 }

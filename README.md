@@ -4,7 +4,7 @@
 
 **离线套色**　打开照片或试一张样片，在 32 套尼康云创配方和 6 套 GlassMeter 胶片 LUT 中选一套。长按看原图，拖动浓淡，点「存高清图」导出原尺寸 JPG。安卓 10 及以上直接存入 `Pictures/PicTune/`。云创库支持收藏、搜索和导入。 [32 套配方及作者](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)
 
-**Z30 与读卡器**　在「同步」选择 USB-C 读卡器的 DCIM 目录，或连接插有 Z30 的电脑，扫描相机并浏览已同步相册。NEF 使用电脑生成的高清 JPEG 预览。导出机内配方后，将 `PICCON01.NP3` 复制到 SD 卡的 `NIKON/CUSTOMPC/`。Z30 使用 0300 格式，0310 的分色与 LUT 会拟合为机内曲线和可表示参数。
+**Z30 无线传图**　开启相机 Wi-Fi，手机连上相机热点后，在 APK 的「同步」点「连接 Z30 相机」。点相机缩略图进入滤镜，或开启「边拍边传」，让新照片拍完自动打开。Windows 可在 `/mobile/#sync` 使用运行在本机的 PicTune 服务连接相机。支持 USB-C 读卡器和电脑 USB 同步。 [连接与配对步骤](android_shell/README.md#z30-wi-fi-直连)
 
 **网页入口**　启动现有服务后访问 `/mobile/`。桌面专业版位于 `/studio`。独立静态包用 `python scripts/build_mobile_app.py` 生成到 `dist_mobile/`。安装、PWA、局域网和本地打包步骤见 [安卓使用指南](android_shell/README.md)。
 
@@ -158,7 +158,7 @@ python scripts/v3_visual_proof.py "路径/curl_example_test_input" --raw "路径
 
 ## Z30、尼康云创与安卓离线工作台
 
-- **照片库**支持从电脑相册按拍摄日或收藏筛选，标记 RAW + JPG 配对。点照片进入修图台，修改会保存到照片库。联机时，可在「同步与设置」查找 USB 连接的 Z30，或输入电脑读卡器的 DCIM 目录导入。新增照片随同步事件刷新。Z30 通过 USB 或读卡器导入，FTP 收件箱供具备 FTP 发送功能的相机使用。
+- **照片库**支持按拍摄日或收藏筛选，标记 RAW + JPG 配对。点照片进入修图台，修改会保存到照片库。联机时可通过 Wi-Fi PTP/IP、USB 或电脑上的 DCIM 目录导入 Z30 原片。无线导入接口用 `POST /api/v2/sync/ptpip/import` 提交相机照片句柄，例如 `{"handles":[16,24]}`。接口按文件字节去重，新增照片随同步事件刷新。FTP 收件箱供具备 FTP 发送功能的相机使用。
 - **修图台**在手机和桌面共用。同源或配置的主机可用时，保留 RAW 显影、HuiZeng AI、VLM、专业抽屉、海报和 TIFF。独立运行时，用浏览器支持的照片格式、本地风格、六张 GlassMeter 色表、尼康配方、OKLab 参考图抄色和中文指令修图。支持原尺寸 JPG、撤销、重做和细节查看。照片原件、最近编辑和导入配方保存在当前浏览器的 IndexedDB。
 - **尼康云创**可导入 NP3（0300 / 0310）、NCP 或 ZIP，预览曲线并套用。下载原件保留原始字节。导出 Z30 机内版会生成 `PICCON01.NP3`，拷入 SD 卡 `NIKON/CUSTOMPC`，在 Z30 的「管理优化校准 → 载入/保存」中载入。灵活颜色、参考图和胶片 LUT 转换为经典优化校准时会近似拟合。
 - **同步与设置**显示当前运行模式，也可填写电脑主机并测试连接。浏览器安装 PWA 前需用 HTTPS 或 localhost 完成首次缓存。用安卓壳可在第一次打开时就断网编辑。

@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle state) {
         registerPlugin(PhotoExport.class);
         registerPlugin(CameraFolderPicker.class);
+        registerPlugin(NikonPtpWifi.class);
         super.onCreate(state);
     }
 }

@@ -2,12 +2,13 @@
 import asyncio
 from contextlib import contextmanager
 from datetime import date
+from ipaddress import ip_address
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 from tempfile import TemporaryDirectory
 from threading import Lock
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
@@ -19,6 +20,7 @@ from retouch_pipeline.camera_sync import NikonFTPReceiver, WindowsShellCameraSyn
 from retouch_pipeline.library import PhotoLibrary, photo_preview
 from retouch_pipeline.nikon_np3 import (MAX_PC, export_with_report, import_recipes,
                                         np3_to_recipe_patch, parse_nikon_pc)
+from retouch_pipeline.nikon_ptpip import DEFAULT_HOST, DEFAULT_PORT, NikonPtpIpClient
 from retouch_pipeline.recipe import RecipeV2
 from .studio import master_slot, session, store
 
@@ -32,6 +34,7 @@ class Backend:
         self.library = library or PhotoLibrary()
         self.usb = usb or WindowsShellCameraSync()
         self.ftp = NikonFTPReceiver(self.library)
+        self.ptpip = NikonPtpIpClient(self.library.events.publish)
 
 
 def backend(request: Request):
@@ -81,6 +84,19 @@ class FTP(Input):
     password: SecretStr
     certfile: str | None = None
     keyfile: str | None = None
+
+
+class PtpConnect(Input):
+    host: str = Field(DEFAULT_HOST, min_length=1, max_length=64)
+    port: int = Field(DEFAULT_PORT, ge=1, le=65535)
+    deviceName: str = Field("PicTune Pocket", min_length=1, max_length=80)
+
+
+PtpHandle = Annotated[int, Field(ge=1, le=0xffffffff)]
+
+
+class PtpImport(Input):
+    handles: list[PtpHandle] = Field(min_length=1, max_length=200)
 
 
 class Export(Input):
@@ -218,6 +234,77 @@ def ftp_start(body: FTP, api=Depends(backend)):
 @router.post("/sync/ftp/stop")
 def ftp_stop(api=Depends(backend)):
     return api.ftp.stop()
+
+
+@router.post("/sync/ptpip/connect")
+def ptpip_connect(body: PtpConnect, api=Depends(backend)):
+    with checked():
+        host = ip_address(body.host.strip())
+        if host.is_global or host.is_multicast or host.is_unspecified or "\0" in body.deviceName:
+            raise ValueError("请输入相机的局域网 IP 地址和有效设备名称")
+        return api.ptpip.connect(str(host), body.port, body.deviceName)
+
+
+@router.post("/sync/ptpip/disconnect")
+def ptpip_disconnect(api=Depends(backend)):
+    return api.ptpip.disconnect()
+
+
+@router.get("/sync/ptpip/status")
+def ptpip_status(api=Depends(backend)):
+    return api.ptpip.status()
+
+
+@router.get("/sync/ptpip/photos")
+def ptpip_photos(format: Literal["all", "jpeg", "raw"] = "all",
+                 limit: int = Query(200, ge=1, le=2000), offset: int = Query(0, ge=0),
+                 api=Depends(backend)):
+    with checked():
+        return api.ptpip.list_photos(format, limit, offset)
+
+
+@router.get("/sync/ptpip/thumb/{handle}")
+def ptpip_thumb(handle: PtpHandle, large: bool = False, api=Depends(backend)):
+    with checked():
+        return Response(bytes(api.ptpip.thumb(handle, large)), media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.get("/sync/ptpip/preview/{handle}")
+def ptpip_preview(handle: PtpHandle, mode: Literal["preview_fhd", "original"] = "preview_fhd",
+                  api=Depends(backend)):
+    with checked():
+        _, data, preview = api.ptpip.fetch(handle, mode)
+        return Response(bytes(data), media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store", "X-PicTune-Preview": str(int(preview))})
+
+
+@router.post("/sync/ptpip/import")
+def ptpip_import(body: PtpImport, api=Depends(backend)):
+    job = str(uuid4())
+    assets, errors = [], []
+    status = api.ptpip.status()
+    if status["state"] != "connected":
+        raise HTTPException(503, "请先连接 Z30 相机")
+    origin = f"ptpip/{status['host']}/{status['port']}"
+    for handle in dict.fromkeys(body.handles):
+        try:
+            row, data, _ = api.ptpip.fetch(handle, "archive", connection=status["connectionId"])
+            filename = PureWindowsPath(row["filename"]).name
+            if (not filename or filename != row["filename"] or
+                    any(ch in '<>:"/\\|?*' or ord(ch) < 32 for ch in filename)):
+                raise ValueError("相机返回了无效的照片文件名")
+            with TemporaryDirectory(dir=api.library.staging_root) as temp:
+                path = Path(temp) / filename
+                path.write_bytes(data)
+                assets.append(api.library.ingest_file(path, "wifi_z30", camera_model=status["cameraName"],
+                                                       source_root=origin, capture_date=row["captureDate"]))
+        except (ValueError, RuntimeError, OSError) as exc:
+            errors.append(dict(handle=handle, error=str(exc)))
+    added = sum(asset["added"] for asset in assets)
+    result = dict(job_id=job, added=added, skipped=len(assets)-added, failed=len(errors), errors=errors)
+    api.library.events.publish("sync_done", **result)
+    return dict(result, assets=assets)
 
 
 async def stream_events(bus):

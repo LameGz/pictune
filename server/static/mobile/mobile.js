@@ -57,6 +57,7 @@ function tab(id) {
     else button.removeAttribute("aria-current");
   }
   if (id === "library") drawLibrary();
+  if (id === "sync") task(preparePtp)();
   window.scrollTo(0, 0);
 }
 function button(label, fn, className) {
@@ -390,13 +391,14 @@ function album(id, rows) {
   for (const date of [...groups.keys()].sort().reverse()) {
     const grid = el("div", null, "album");
     for (const row of groups.get(date)) {
-      const item = button(row.name, async () => openPhoto(await row.load(), row.name));
+      const item = button(row.name, row.open || (async () => openPhoto(await row.load(), row.name)));
       item.title = row.name;
       const img = el("img");
       img.alt = "";
       img.loading = "lazy";
       if (row.thumb) img.src = row.thumb;
       else if (row.nativeUri) nativeThumbs.observe(Object.assign(img, { nativeUri: row.nativeUri }));
+      else if (row.cameraThumb) ptpThumbs.observe(Object.assign(img, { cameraThumb: row.cameraThumb }));
       item.prepend(img);
       grid.append(item);
     }
@@ -418,6 +420,33 @@ const nativeThumbs = new IntersectionObserver((entries) => {
         });
     }
 });
+const ptpThumbQueue = new Set();
+const ptpThumbs = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    ptpThumbs.unobserve(target);
+    ptpThumbQueue.add(target);
+  }
+  loadPtpThumbs();
+});
+let ptpThumbLoading = false;
+async function loadPtpThumbs() {
+  if (ptpThumbLoading) return;
+  ptpThumbLoading = true;
+  try {
+    for (const target of ptpThumbQueue) {
+      ptpThumbQueue.delete(target);
+      if (!target.isConnected) continue;
+      try {
+        target.src = await target.cameraThumb();
+      } catch {
+        target.alt = "点按读取照片";
+      }
+    }
+  } finally {
+    ptpThumbLoading = false;
+  }
+}
 let localUrls = [];
 function clearAlbum() {
   nativeThumbs.disconnect();
@@ -454,6 +483,7 @@ async function connect(event) {
   $("connection").textContent = "当前为离线独立模式，可随时选手机或读卡器照片套滤镜。";
   if (!value) {
     localStorage.removeItem("pocket-host");
+    await preparePtp();
     return;
   }
   try {
@@ -471,6 +501,219 @@ async function connect(event) {
   } catch {
     toast("电脑未连接，可继续离线套色。请检查地址、网络和跨源设置。");
   }
+  await preparePtp();
+}
+
+let ptpSource, ptpStatus, ptpEvents, ptpReady, ptpListRequest = 0, ptpOpenRequest = 0;
+let ptpRows = [], ptpOffset = 0;
+const ptpPageSize = 200;
+const ptpNewPhotos = new Map();
+const ptpThumbCache = new Map();
+
+async function ptpFetch(base, path, body) {
+  const result = await fetch(base + "/api/v2/sync/ptpip/" + path, body === undefined ? undefined : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (result.ok) return result;
+  const data = await result.json().catch(() => ({}));
+  throw Error(typeof data.detail === "string" ? data.detail : "相机请求失败 · HTTP " + result.status);
+}
+
+async function preparePtp() {
+  const plugin = native("NikonPtpWifi"), base = plugin ? "" : host;
+  const backend = !plugin && (Boolean(base) || location.pathname.startsWith("/mobile/"));
+  if (ptpSource && ptpSource.plugin === plugin && ptpSource.base === base && ptpSource.backend === backend) return ptpReady;
+  ptpEvents?.close();
+  ptpEvents = null;
+  const source = { plugin, base, backend };
+  ptpSource = source;
+  if (!plugin) {
+    $("ptpGuide").textContent = "1. Z30 开启 Wi-Fi → 2. 电脑连相机热点或与相机同一 Wi-Fi → 3. 点下方连接";
+  }
+  setPtpStatus({ state: "disconnected" });
+  if (!plugin && !backend) {
+    $("ptpStatus").textContent = "网页传图需要连接 PicTune 电脑服务";
+    return;
+  }
+  const changed = task((status) => ptpChanged(source, status));
+  const added = task((row) => ptpAdded(source, row));
+  ptpReady = (async () => {
+    try {
+      if (plugin) {
+        await plugin.addListener("connectionChanged", changed);
+        await plugin.addListener("photoAdded", added);
+      }
+      const status = plugin ? await plugin.getStatus() : await (await ptpFetch(base, "status")).json();
+      if (source === ptpSource) watchPtp(source);
+      await ptpChanged(source, status);
+    } catch {
+      if (source === ptpSource && !plugin && !host)
+        $("ptpStatus").textContent = "独立网页请先在下方连接 PicTune 电脑服务";
+    }
+  })();
+  return ptpReady;
+}
+
+function watchPtp(source) {
+  if (source.plugin || ptpEvents) return;
+  ptpEvents = new EventSource(source.base + "/api/v2/sync/events");
+  ptpEvents.addEventListener("connectionChanged", task((event) => ptpChanged(source, JSON.parse(event.data))));
+  ptpEvents.addEventListener("photoAdded", task((event) => ptpAdded(source, JSON.parse(event.data))));
+  ptpEvents.onopen = task(async () => ptpChanged(source, await (await ptpFetch(source.base, "status")).json()));
+}
+
+function setPtpStatus(status) {
+  const connected = status.state === "connected";
+  ptpStatus = status;
+  $("ptpConnected").hidden = !connected;
+  $("ptpConnect").hidden = connected;
+  $("ptpStatus").textContent = connected
+    ? "已连接 · " + (status.cameraName || "Nikon Z 30") +
+      (status.battery == null ? " · 电量未知" : " · 电量 " + status.battery + "%")
+    : status.message || "未连接";
+  if (connected) return;
+  ptpRows = [];
+  ptpOffset = 0;
+  ptpNewPhotos.clear();
+  ptpThumbCache.clear();
+  $("ptpDate").value = "";
+  $("ptpAlbum").replaceChildren();
+  $("ptpAlbum").removeAttribute("aria-busy");
+  $("ptpRefresh").disabled = false;
+  $("ptpMore").hidden = true;
+  $("ptpMore").disabled = false;
+  ptpThumbs.disconnect();
+  ptpThumbQueue.clear();
+  ++ptpListRequest;
+  ++ptpOpenRequest;
+}
+
+async function ptpChanged(source, status) {
+  if (source !== ptpSource) return;
+  const reload = status.state === "connected" &&
+    (ptpStatus.state !== "connected" || ptpStatus.connectionId !== status.connectionId);
+  if (reload) setPtpStatus({ state: "disconnected" });
+  setPtpStatus(status);
+  if (reload) {
+    $("ptpHost").value = status.host || $("ptpHost").value;
+    $("ptpPort").value = status.port || $("ptpPort").value;
+    watchPtp(source);
+    await refreshPtp();
+  }
+}
+
+async function connectPtp(event) {
+  event.preventDefault();
+  await preparePtp();
+  const source = ptpSource;
+  if (!source.plugin && !source.backend) {
+    $("computerSync").open = true;
+    throw Error("请先连接 PicTune 电脑服务");
+  }
+  const settings = {
+    host: $("ptpHost").value.trim(),
+    port: Number($("ptpPort").value),
+  };
+  $("ptpConnectButton").disabled = true;
+  $("ptpStatus").textContent = "正在连接相机…";
+  try {
+    const status = source.plugin ? await source.plugin.connect(settings)
+      : await (await ptpFetch(source.base, "connect", settings)).json();
+    await ptpChanged(source, status);
+  } catch (error) {
+    if (source === ptpSource && ptpStatus.state !== "connected")
+      setPtpStatus({ state: "disconnected", message: error.message });
+    throw error;
+  } finally {
+    $("ptpConnectButton").disabled = false;
+  }
+}
+
+async function disconnectPtp() {
+  const source = ptpSource;
+  const status = source.plugin ? await source.plugin.disconnect()
+    : await (await ptpFetch(source.base, "disconnect", {})).json();
+  await ptpChanged(source, status);
+}
+
+async function refreshPtp(offset = 0) {
+  const source = ptpSource, request = ++ptpListRequest;
+  if (!offset) {
+    ptpNewPhotos.clear();
+    ptpThumbCache.clear();
+  }
+  $("ptpRefresh").disabled = true;
+  $("ptpMore").disabled = true;
+  $("ptpAlbum").setAttribute("aria-busy", "true");
+  if (!ptpRows.length) $("ptpAlbum").textContent = "正在读取相机照片…";
+  try {
+    const rows = source.plugin ? (await source.plugin.listPhotos({ format: "all", limit: ptpPageSize, offset })).photos
+      : await (await ptpFetch(source.base, "photos?limit=" + ptpPageSize + "&offset=" + offset)).json();
+    if (request !== ptpListRequest) return;
+    const photos = new Map((offset ? ptpRows.concat(rows) : rows).map((row) => [row.handle, row]));
+    for (const [handle, row] of ptpNewPhotos) photos.set(handle, row);
+    ptpRows = [...photos.values()];
+    ptpOffset = offset + rows.length;
+    $("ptpMore").hidden = rows.length < ptpPageSize;
+    drawPtp();
+  } catch (error) {
+    if (request === ptpListRequest && !ptpRows.length) $("ptpAlbum").textContent = "读取照片失败，请刷新重试。";
+    throw error;
+  } finally {
+    if (request === ptpListRequest) {
+      $("ptpRefresh").disabled = false;
+      $("ptpMore").disabled = false;
+      $("ptpAlbum").removeAttribute("aria-busy");
+    }
+  }
+}
+
+function drawPtp() {
+  const source = ptpSource, dateMenu = $("ptpDate");
+  const date = dateMenu.value, sorted = [...ptpRows].sort((a, b) =>
+    b.captureDate.localeCompare(a.captureDate) || b.handle - a.handle);
+  const dates = new Set(sorted.map((row) => row.captureDate.slice(0, 10) || "日期未知"));
+  dateMenu.replaceChildren(new Option("全部日期", ""), ...[...dates].map((key) => new Option(key, key)));
+  dateMenu.value = dates.has(date) ? date : "";
+  ptpThumbs.disconnect();
+  ptpThumbQueue.clear();
+  album("ptpAlbum", sorted.map((row) => ({
+    name: row.filename + (row.isRaw ? " · RAW" : ""),
+    date: row.captureDate.slice(0, 10) || "日期未知",
+    thumb: source.plugin ? ptpThumbCache.get(row.handle)
+      : source.base + "/api/v2/sync/ptpip/thumb/" + row.handle,
+    cameraThumb: source.plugin ? async () => {
+      const connection = ptpStatus.connectionId;
+      const { dataUrl } = await source.plugin.getThumb({ handle: row.handle, large: false });
+      if (ptpStatus.connectionId === connection) ptpThumbCache.set(row.handle, dataUrl);
+      return dataUrl;
+    } : null,
+    open: () => openPtp(row),
+  })).filter((row) => !dateMenu.value || dateMenu.value === row.date));
+}
+
+async function openPtp(row) {
+  const source = ptpSource, request = ++ptpOpenRequest, mode = $("ptpMode").value;
+  const result = source.plugin ? await source.plugin.fetchPhoto({ handle: row.handle, mode }) : null;
+  const blob = result ? await (await fetch(result.dataUrl)).blob()
+    : await (await ptpFetch(source.base, "preview/" + row.handle + "?mode=" + mode)).blob();
+  if (request !== ptpOpenRequest) return;
+  await openPhoto(blob, row.filename);
+  if (row.isRaw && request === ptpOpenRequest) toast("已打开 RAW 的相机 JPEG 预览");
+}
+
+async function ptpAdded(source, row) {
+  if (ptpSource !== source || ptpStatus.state !== "connected" ||
+      (row.connectionId && row.connectionId !== ptpStatus.connectionId)) return;
+  if (!ptpRows.some((old) => old.handle === row.handle)) {
+    ptpNewPhotos.set(row.handle, row);
+    ptpRows.push(row);
+    drawPtp();
+  }
+  if ($("ptpAuto").checked) await openPtp(row);
+  else toast("刚拍到新照片 · " + row.filename);
 }
 async function browse() {
   const rows = await (await response(host + "/api/v2/library/assets")).json();
@@ -696,4 +939,10 @@ $("connect").onsubmit = (e) => {
 };
 $("browse").onclick = task(browse);
 $("scan").onclick = task(scan);
+$("ptpConnect").onsubmit = task(connectPtp);
+$("ptpDisconnect").onclick = task(disconnectPtp);
+$("ptpRefresh").onclick = task(() => refreshPtp());
+$("ptpMore").onclick = task(() => refreshPtp(ptpOffset));
+$("ptpDate").onchange = drawPtp;
+if (location.hash === "#sync") tab("sync");
 task(init)();

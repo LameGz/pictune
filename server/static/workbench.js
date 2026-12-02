@@ -110,6 +110,7 @@ async function setConnection(value) {
     : "离线模式已就绪：支持选图、胶片风格、尼康 .NP3 导入/套色与导出。";
   $("architecture").hidden = !value;
   $("architecture").href = hostBase + "/architecture";
+  $("wifiSyncEntry").href = hostBase + "/mobile/#sync";
   $("file").accept = value
     ? "image/*,.nef,.cr2,.cr3,.arw,.dng,.raf,.orf,.rw2,.tiff"
     : "image/jpeg,image/png,image/webp,image/avif";

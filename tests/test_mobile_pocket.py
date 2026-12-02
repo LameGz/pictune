@@ -265,6 +265,7 @@ def test_connected_pocket_album_and_usb(pocket, tmp_path, monkeypatch):
                 page.goto(origin+"/mobile/")
                 page.wait_for_selector('body[data-ready="true"]',state="attached")
                 page.locator('[data-tab="sync"]').click()
+                page.locator("#computerSync summary").click()
                 page.locator("#connect button").click()
                 page.locator("#scan").click()
                 page.locator("#browse").click()

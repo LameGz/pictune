@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from retouch_pipeline.config import RetouchConfig,ROOT,SPEC
 from retouch_pipeline.runner import FILES,generate_demo_image,run_pipeline
@@ -35,6 +36,7 @@ async def lifespan(app):
     finally:
         if hasattr(app.state, "sync_cloud"):
             app.state.sync_cloud.ftp.stop()
+            await run_in_threadpool(app.state.sync_cloud.ptpip.disconnect)
 
 RUNS = ROOT/"runs"
 app = FastAPI(title="光影工作台", version="3.0", lifespan=lifespan)

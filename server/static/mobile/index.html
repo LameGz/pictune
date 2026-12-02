@@ -70,22 +70,53 @@
       </section>
       <section id="sync" hidden>
         <div class="section-head"><h1>同步</h1></div>
-        <h2>手机与读卡器</h2>
-        <button id="batch" class="primary wide">从手机 / USB-C 读卡器选多张照片</button>
-        <div id="localAlbum"></div>
-        <h2>连接电脑</h2>
-        <form id="connect">
-          <label for="host">电脑局域网或 Tailscale 地址</label
-          ><input type="url" id="host" placeholder="http://192.168.10.169:8765" /><button>测试连接</button>
-        </form>
-        <p id="connection">当前为离线独立模式，可随时选手机或读卡器照片套滤镜。</p>
-        <div id="remote" hidden>
-          <div class="actions">
-            <button id="scan">扫描 USB 尼康 Z30 并同步</button><button id="browse">浏览电脑相册</button>
+        <section class="wifi-card" aria-labelledby="ptpTitle">
+          <h2 id="ptpTitle">📶 Wi-Fi 直连尼康 Z30</h2>
+          <p id="ptpGuide">1. Z30 开启 Wi-Fi → 2. 手机连上相机热点 → 3. 点下方连接</p>
+          <form id="ptpConnect">
+            <details>
+              <summary>相机 IP 与端口</summary>
+              <div class="wifi-fields">
+                <label>IP 地址 <input id="ptpHost" type="text" value="192.168.1.1" required /></label>
+                <label>端口 <input id="ptpPort" type="number" inputmode="numeric" min="1" max="65535" value="15740" required /></label>
+              </div>
+            </details>
+            <button id="ptpConnectButton" class="primary wide">连接 Z30 相机</button>
+          </form>
+          <p id="ptpStatus" role="status">未连接</p>
+          <div id="ptpConnected" hidden>
+            <label class="wifi-toggle"><input id="ptpAuto" type="checkbox" /> ⚡ 边拍边传（拍完自动进滤镜页）</label>
+            <div class="wifi-actions">
+              <button id="ptpRefresh">刷新照片</button><button id="ptpDisconnect">断开</button>
+            </div>
+            <div class="wifi-fields">
+              <label>拍摄日期 <select id="ptpDate"><option value="">全部日期</option></select></label>
+              <label>打开方式 <select id="ptpMode">
+                <option value="preview_fhd">高清预览</option><option value="original">JPG 原图</option>
+              </select></label>
+            </div>
+            <div id="ptpAlbum"></div>
+            <button id="ptpMore" class="wide" hidden>加载更多照片</button>
           </div>
-          <div id="remoteAlbum"></div>
-          <a id="desktop" target="_blank" rel="noopener">电脑桌面完整专业版 ↗</a>
-        </div>
+        </section>
+        <h2>手机与读卡器</h2>
+        <button id="batch" class="primary wide">从手机 / USB-C 读卡器选图</button>
+        <div id="localAlbum"></div>
+        <details id="computerSync" class="computer-sync">
+          <summary>💻 连接家里电脑</summary>
+          <form id="connect">
+            <label for="host">电脑局域网或 Tailscale 地址</label
+            ><input type="url" id="host" placeholder="http://192.168.1.20:8891" /><button>测试连接</button>
+          </form>
+          <p id="connection">当前为离线独立模式，可随时选手机或读卡器照片套滤镜。</p>
+          <div id="remote" hidden>
+            <div class="actions">
+              <button id="scan">扫描 USB 尼康 Z30 并同步</button><button id="browse">浏览电脑相册</button>
+            </div>
+            <div id="remoteAlbum"></div>
+            <a id="desktop" target="_blank" rel="noopener">电脑桌面完整专业版 ↗</a>
+          </div>
+        </details>
       </section>
     </main>
     <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/avif" hidden />
