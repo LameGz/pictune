@@ -1,0 +1,14 @@
+{
+  "name": "pictune-android",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "prepare:android": "python ../scripts/build_offline_web.py && node prepare.mjs",
+    "apk": "npm run prepare:android && node prepare.mjs --apk"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.0",
+    "@capacitor/core": "7.6.0"
+  },
+  "devDependencies": {"@capacitor/cli": "7.6.0"}
+}

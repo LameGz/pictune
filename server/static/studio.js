@@ -61,7 +61,7 @@ async function request(path, method = "GET", body) {
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(body);
   }
-  const res = await fetch(path, init);
+  const res = await hostFetch(path, init);
   if (!res.ok) {
     let detail;
     try {
@@ -81,10 +81,18 @@ async function json(path, method, body) {
   return (await request(path, method, body)).json();
 }
 function refresh(data) {
+  const newSession = state?.session_id !== data.session_id;
   const previous = state;
   state = { ...data, original: data.original || previous?.original };
-  $("welcome").hidden = true;
-  $("editor").hidden = false;
+  if(newSession) showTab("studio");
+  document.body.dataset.localEditor = String(Boolean(data.local));
+  $("filmChoice").hidden = !data.local;
+  $("filmSelect").value = data.recipe.film || "";
+  $("nikonBadge").textContent = data.nikonName || "";
+  $("nikonBadge").hidden = !data.nikonName;
+  $("welcome").hidden = activeTab !== "library";
+  $("offlineCanvas").hidden = !data.local;
+  $("editor").hidden = activeTab !== "studio";
   $("proOpen").disabled = false;
   $("filename").textContent = state.filename;
   $("diagnosis").textContent = state.diagnosis;
@@ -130,6 +138,7 @@ function syncControls() {
     .forEach((b) => b.setAttribute("aria-pressed", state.recipe.preset_id === b.dataset.id));
   for (const [key, control] of sliders) {
     const val = state.recipe[key];
+    if(val===undefined)continue;
     control.input.value = val;
     control.output.value = val + (key === "strength" ? "%" : "");
   }
@@ -140,6 +149,7 @@ let dragGeneration = 0,
   draggingRequest = false,
   nextPreview;
 function schedulePreview(key, value) {
+  if(state.local){localPreview(key,value);return;}
   nextPreview = {
     key,
     value,
@@ -200,10 +210,10 @@ function select(parent, key, label, entries, convert = (v) => v) {
   selects.set(key, input);
 }
 function update(patch) {
-  task("正在调整照片…", async () => refresh(await json(endpoint("update"), "POST", patch)));
+  task("正在调整照片…", async () => commitPatch(patch));
 }
 function move(dir) {
-  task("正在还原照片…", async () => refresh(await json(endpoint(dir), "POST")));
+  task("正在还原照片…", async () => changeHistory(dir));
 }
 function setView(mode) {
   view = mode;
@@ -219,6 +229,7 @@ function setView(mode) {
 }
 let detailTicket = 0;
 async function loadDetail(x, y) {
+  if(state.local){await localDetail(x,y);return;}
   const ticket = ++detailTicket,
     revision = state.revision,
     id = state.session_id;
@@ -242,8 +253,9 @@ async function loadDetail(x, y) {
 async function create(file, demo) {
   await task("正在读取照片并调整光影…", async () => {
     const data = new FormData();
-    if (file) data.append("image", file);
-    else data.append("demo_type", demo);
+    if(file || !connected){await openFiles(file?[file]:[await demoFile(demo)]);return;}
+    activeAsset=null;hostLook="";
+    data.append("demo_type", demo);
     const newState = await json("/api/v2/session", "POST", data);
     view = "compare";
     aiRevision = null;
@@ -254,7 +266,7 @@ async function create(file, demo) {
 function instruct(text) {
   if (!text.trim()) return;
   task("正在按你的想法修图…", async () => {
-    const data = await json(endpoint("instruct"), "POST", { text: text.trim() });
+    const data = state.local ? await localInstruct(text) : await hostEdit("instruct",{text:text.trim()});
     aiRevision = data.revision;
     refresh(data);
     $("change").hidden = false;
@@ -266,15 +278,9 @@ function instruct(text) {
 }
 async function save(format) {
   await task("正在用原图生成高清照片…", async () => {
+    if(state.local){await localJpg();return;}
     const response = await request(endpoint("export") + "?format=" + format, "POST");
-    const url = URL.createObjectURL(await response.blob()),
-      link = node("a", "", document.body);
-    link.href = url;
-    link.download =
-      state.filename.replace(/\.[^.]+$/, "") + "-成片." + (format === "jpg" ? "jpg" : "tif");
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    await download(await response.blob(),state.filename.replace(/\.[^.]+$/, "") + "-成片." + (format === "jpg" ? "jpg" : "tif"));
   });
 }
 function settings() {
@@ -427,29 +433,31 @@ function refreshPro() {
   );
 }
 async function loadStyles() {
-  const presets = await json("/api/v2/presets");
+  const presets = connected ? await json("/api/v2/presets") : catalog.styles;
+  $("styles").replaceChildren();
   for (const [id, style] of Object.entries(presets)) {
     const button = node("button", null, $("styles"));
     const img = node("img", null, button);
     button.dataset.id = id;
     img.loading = "lazy";
-    img.src = "/api/v2/presets/" + id + "/thumbnail.jpg";
+    img.src = catalog.styles[id].path;
     img.alt = "";
-    button.title = style.description;
+    button.title = style.description || style.name;
     node("span", style.name, button);
     button.onclick = () => update({preset_id: id});
   }
   if (state) syncControls();
 }
-loadStyles().catch(e => notice(e.message));
+
 slider($("referenceSliders"), "reference_strength", "抄色强度", 0, 100);
 function uploadReference(file) {
   if (!file) return;
   task("正在读取参考图的光色…", async () => {
     const data = new FormData();
+    if(state.local){await localReference(file);return;}
     data.append("file", file);
     data.append("strength", state.recipe.reference_strength);
-    refresh(await json(endpoint("reference"), "POST", data));
+    refresh(await hostEdit("reference",data));
   });
 }
 $("referenceFile").onchange = () => {
@@ -463,7 +471,7 @@ $("referenceCard").ondrop = e => {
   uploadReference(e.dataTransfer.files[0]);
 };
 $("clearReference").onclick = () => task("正在还原光色…", async () =>
-  refresh(await json(endpoint("reference"), "DELETE")));
+  state.local ? commitPatch({reference:null,reference_id:null}) : refresh(await hostEdit("reference",undefined,"DELETE")));
 slider($("sliders"), "strength", "效果浓淡", 0, 100);
 slider($("sliders"), "brightness", "整体明暗", -100, 100);
 slider($("sliders"), "warmth", "冷暖氛围", -100, 100);
@@ -498,7 +506,7 @@ $("picture").onclick = (e) => {
   }
 };
 $("layer").onchange = () => {
-  $("layerImage").src = endpoint("layer/" + $("layer").value) + "?revision=" + state.revision;
+  $("layerImage").src = hostBase + endpoint("layer/" + $("layer").value) + "?revision=" + state.revision;
 };
 $("proOpen").onclick = () => {
   refreshPro();
@@ -596,7 +604,7 @@ $("settings").onsubmit = (e) => {
   e.preventDefault();
   task("保存设置…", async () => {
     const next = settings();
-    if (state) await json(endpoint("api-config"), "POST", next);
+    if (state && !state.local) await json(endpoint("api-config"), "POST", next);
     config = next;
     $("apiDialog").close();
   });
@@ -614,11 +622,12 @@ $("cube").onchange = () =>
     const data = new FormData();
     data.append("file", $("cube").files[0]);
     $("cube").value = "";
-    refresh(await json(endpoint("lut"), "POST", data));
+    refresh(await hostEdit("lut",data));
   });
 $("clearLut").onclick = () => update({ lut_id: null });
 $("file").onchange = () => {
-  if ($("file").files[0]) create($("file").files[0]);
+  const files=Array.from($("file").files);
+  if(files.length)task("正在导入照片…",()=>openFiles(files));
   $("file").value = "";
 };
 document.querySelector(".choose").onclick = () => $("file").click();

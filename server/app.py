@@ -13,7 +13,8 @@ from threading import Semaphore
 
 import cv2
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import ValidationError
@@ -21,23 +22,37 @@ from pydantic import ValidationError
 from retouch_pipeline.config import RetouchConfig,ROOT,SPEC
 from retouch_pipeline.runner import FILES,generate_demo_image,run_pipeline
 from .studio import router as studio_router, store
+from .sync_cloud import router as sync_router
 
 
 @asynccontextmanager
 async def lifespan(app):
     store.warm_samples()
-    yield
+    try:
+        yield
+    finally:
+        if hasattr(app.state, "sync_cloud"):
+            app.state.sync_cloud.ftp.stop()
 
 RUNS = ROOT/"runs"
 app = FastAPI(title="光影工作台", version="3.0", lifespan=lifespan)
 app.include_router(studio_router)
-app.mount("/static", StaticFiles(directory=ROOT/"server/static"), name="static")
+app.include_router(sync_router)
+# Static deployments may opt into access from an explicitly trusted frontend.
+origins = [s.strip() for s in os.getenv("PICTUNE_WEB_ORIGINS", "").split(",") if s.strip()]
+if origins:
+    app.add_middleware(CORSMiddleware, allow_origins=origins,
+                       allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"])
+for collection in ("film_luts", "nikon_recipes"):
+    app.mount("/static/assets/" + collection,
+              StaticFiles(directory=ROOT/"retouch_pipeline/assets"/collection), name=collection)
+app.mount("/static", StaticFiles(directory=ROOT/"server/static", html=True), name="static")
 slot = Semaphore(1)
 
 
 @app.get("/")
 def index():
-    return FileResponse(ROOT/"server/static/index.html",media_type="text/html")
+    return RedirectResponse("/static/")
 
 
 @app.get("/architecture")

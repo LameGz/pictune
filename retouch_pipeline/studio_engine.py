@@ -183,6 +183,27 @@ def render(frame, r, tables, audit=True):
         raise ValueError("当前会话没有这份 LUT")
     if r.reference_id and not isinstance(tables.get(r.reference_id), color_transfer.Distribution):
         raise ValueError("当前会话没有这张参考图")
+    if r.nikon_base is not None:
+        linear = display_transform(frame.linear, r.display_curve) if frame.scene_referred() else frame.linear
+        amount = r.strength / 100
+        linear = darkroom.atmosphere(linear, r.clarity * amount / 100, r.dehaze * amount / 100, None)
+        encoded = linear_to_srgb(linear)
+        for sigma, gain in ((.7, r.sharpening), (2.0, r.mid_sharpening)):
+            if gain:
+                encoded += (encoded - cv2.GaussianBlur(encoded, (0, 0), sigma)) * (gain * .12 * amount)
+        output = np.clip(encoded, 0, 1, out=encoded)
+        # Evaluate the static color transform in strips on full-size Z30 masters.
+        for start in range(0, len(output), 192):
+            rows = slice(start, start+192)
+            output[rows] = darkroom.nikon_display(output[rows], r)
+        if r.lut_id:
+            output = tables[r.lut_id].apply(output, r.lut_strength)
+        if r.reference_id:
+            linear = srgb_to_linear(output)
+            mapping = color_transfer.transport(color_transfer.measure(linear), tables[r.reference_id])
+            output = linear_to_srgb(color_transfer.match(linear, mapping, r.reference_strength))
+        output = darkroom.add_grain(output, amount*r.grain/100, np.random.default_rng(7981))
+        return Result(output, {}, color_engine="nikon_picture_control")
     scene = scene_for(frame, r)
     if scene == "commercial_coaxial" and (audit or max(frame.linear.shape[:2]) <= 512):
         return commercial(frame, r, tables, STYLES[r.preset_id], r.strength/100, audit)
@@ -320,7 +341,9 @@ def render_photo(frame, small, scene, r, tables, precise):
             linear = color_transfer.match(linear, mapping, r.reference_strength, mask)
         if residual is not None:
             linear = restore_detail(linear, residual[rows])
-        output[rows] = darkroom.add_grain(linear_to_srgb(linear), amount*r.grain/100, rng)
+        encoded = linear_to_srgb(linear)
+        encoded += (darkroom.point_curve(encoded, r.tone_curve_points) - encoded) * amount
+        output[rows] = darkroom.add_grain(encoded, amount*r.grain/100, rng)
     engine = "adaptive_3dlut" if r.ai_lut and small.cache.get("adaptive") is not None and amount else "darkroom"
     return Result(np.clip(output, 0, 1), layers, color_engine=engine)
 

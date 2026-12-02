@@ -1,0 +1,14 @@
+{
+ "name": "光影修图室 · PicTune",
+ "short_name": "PicTune",
+ "lang": "zh-CN",
+ "display": "standalone",
+ "start_url": "./",
+ "scope": "./",
+ "background_color": "#181b19",
+ "theme_color": "#181b19",
+ "icons": [
+   {"src":"./icon-192.png","sizes":"192x192","purpose":"any","type":"image/png"},
+   {"src":"./icon-512.png","sizes":"512x512","purpose":"any maskable","type":"image/png"}
+ ]
+}

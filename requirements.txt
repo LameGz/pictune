@@ -9,3 +9,8 @@ uvicorn>=0.30
 # Automated acceptance and FastAPI TestClient
 pytest>=8
 httpx>=0.27
+pyftpdlib>=2.2
+pyOpenSSL>=24
+pywin32>=308; platform_system == 'Windows'
+rawpy>=0.25
+playwright>=1.51

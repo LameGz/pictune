@@ -41,6 +41,30 @@ class RecipeV2(BaseModel):
     lut_id: str | None = Field(None, max_length=64)
     lut_strength: int = Field(100, ge=0, le=100)
 
+    # Display-referred Nikon controls. Coordinates are normalized sRGB.
+    nikon_base: int | None = Field(None, ge=0, le=65535)
+    tone_curve_points: tuple[tuple[Annotated[float, Field(ge=0, le=1)],
+                                   Annotated[float, Field(ge=0, le=1)]], ...] = Field((), max_length=257)
+    contrast: int = Field(0, ge=-100, le=100)
+    saturation: int = Field(0, ge=-100, le=100)
+    global_hue: int = Field(0, ge=-180, le=180)
+    sharpening: float = Field(0, ge=-3, le=9)
+    mid_sharpening: float = Field(0, ge=-5, le=5)
+    midtone_hue: int = Field(0, ge=0, le=360)
+    midtone_sat: int = Field(0, ge=-100, le=100)
+    shadow_lum: int = Field(0, ge=-100, le=100)
+    midtone_lum: int = Field(0, ge=-100, le=100)
+    highlight_lum: int = Field(0, ge=-100, le=100)
+    grading_balance: int = Field(0, ge=-100, le=100)
+    grading_blending: int = Field(50, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def ordered_curve(self):
+        points = self.tone_curve_points
+        if len(points) == 1 or any(a[0] >= b[0] for a, b in zip(points, points[1:])):
+            raise ValueError("曲线横坐标必须严格递增且至少有两个点")
+        return self
+
     reference_id: str | None = Field(None, max_length=64)
     reference_strength: int = Field(80, ge=0, le=100)
     ai_lut: bool = False
@@ -55,28 +79,28 @@ class RecipeV2(BaseModel):
     shadow_sat: int = Field(0, ge=0, le=100)
     highlight_hue: int = Field(0, ge=0, le=360)
     highlight_sat: int = Field(0, ge=0, le=100)
-    red_hue: int = Field(0, ge=-180, le=180)
+    red_hue: float = Field(0, ge=-180, le=180)
     red_sat: int = Field(0, ge=-100, le=100)
     red_lum: int = Field(0, ge=-100, le=100)
-    orange_hue: int = Field(0, ge=-180, le=180)
+    orange_hue: float = Field(0, ge=-180, le=180)
     orange_sat: int = Field(0, ge=-100, le=100)
     orange_lum: int = Field(0, ge=-100, le=100)
-    yellow_hue: int = Field(0, ge=-180, le=180)
+    yellow_hue: float = Field(0, ge=-180, le=180)
     yellow_sat: int = Field(0, ge=-100, le=100)
     yellow_lum: int = Field(0, ge=-100, le=100)
-    green_hue: int = Field(0, ge=-180, le=180)
+    green_hue: float = Field(0, ge=-180, le=180)
     green_sat: int = Field(0, ge=-100, le=100)
     green_lum: int = Field(0, ge=-100, le=100)
-    aqua_hue: int = Field(0, ge=-180, le=180)
+    aqua_hue: float = Field(0, ge=-180, le=180)
     aqua_sat: int = Field(0, ge=-100, le=100)
     aqua_lum: int = Field(0, ge=-100, le=100)
-    blue_hue: int = Field(0, ge=-180, le=180)
+    blue_hue: float = Field(0, ge=-180, le=180)
     blue_sat: int = Field(0, ge=-100, le=100)
     blue_lum: int = Field(0, ge=-100, le=100)
-    purple_hue: int = Field(0, ge=-180, le=180)
+    purple_hue: float = Field(0, ge=-180, le=180)
     purple_sat: int = Field(0, ge=-100, le=100)
     purple_lum: int = Field(0, ge=-100, le=100)
-    magenta_hue: int = Field(0, ge=-180, le=180)
+    magenta_hue: float = Field(0, ge=-180, le=180)
     magenta_sat: int = Field(0, ge=-100, le=100)
     magenta_lum: int = Field(0, ge=-100, le=100)
 
@@ -96,7 +120,16 @@ class RecipeV2(BaseModel):
     def patch(self, changes):
         values = self.model_dump()
         key = changes.get("preset_id", self.preset_id)
+        leaving_camera = self.nikon_base is not None and "preset_id" in changes and changes.get("nikon_base") is None
+        if leaving_camera:
+            # Nikon selects ai_auto as its neutral container. An explicit click on
+            # that same studio preset must restore its normal controls as well.
+            return RecipeV2.model_validate({"strength": self.strength, **changes})
         if isinstance(key, str) and ALIASES.get(key, key) != self.preset_id:
+            for field in ("nikon_base", "tone_curve_points", "contrast", "saturation", "global_hue",
+                          "sharpening", "mid_sharpening", "midtone_hue", "midtone_sat", "shadow_lum",
+                          "midtone_lum", "highlight_lum", "grading_balance", "grading_blending"):
+                values.pop(field, None)
             for field in STYLE_FIELDS:
                 values.pop(field, None)
         return RecipeV2.model_validate(values | changes)

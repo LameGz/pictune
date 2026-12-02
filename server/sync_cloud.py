@@ -1,0 +1,279 @@
+"""Photo library, camera acquisition and Nikon Picture Control API."""
+import asyncio
+from contextlib import contextmanager
+from datetime import date
+import json
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+from threading import Lock
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from retouch_pipeline.camera_sync import NikonFTPReceiver, WindowsShellCameraSync, import_from_folder
+from retouch_pipeline.library import PhotoLibrary
+from retouch_pipeline.nikon_np3 import (MAX_PC, export_with_report, import_recipes,
+                                        np3_to_recipe_patch, parse_nikon_pc)
+from retouch_pipeline.recipe import RecipeV2
+from .studio import master_slot, session, store
+
+router = APIRouter(prefix="/api/v2")
+_init = Lock()
+Target = Literal["z30_0300", "fc_0310", "ncp"]
+
+
+class Backend:
+    def __init__(self, library=None, usb=None):
+        self.library = library or PhotoLibrary()
+        self.usb = usb or WindowsShellCameraSync()
+        self.ftp = NikonFTPReceiver(self.library)
+
+
+def backend(request: Request):
+    with _init:
+        if not hasattr(request.app.state, "sync_cloud"):
+            request.app.state.sync_cloud = Backend()
+        return request.app.state.sync_cloud
+
+
+@contextmanager
+def checked():
+    try:
+        yield
+    except KeyError:
+        raise HTTPException(404, "找不到指定资产或配方") from None
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Edit(Input):
+    rating: int | None = Field(None, ge=0, le=5)
+    favorite: bool | None = None
+    recipe: RecipeV2 | None = None
+    session_id: str | None = None
+
+
+class USB(Input):
+    device_path: str = Field(min_length=1)
+    dates: list[date] = Field(default_factory=list)
+    skip_existing: bool = True
+
+
+class Folder(Input):
+    folder_path: str = Field(min_length=1)
+
+
+class FTP(Input):
+    host: str = "127.0.0.1"
+    port: int = Field(2121, ge=0, le=65535)
+    username: str = Field(min_length=1)
+    password: SecretStr
+    certfile: str | None = None
+    keyfile: str | None = None
+
+
+class Export(Input):
+    target: Target = "z30_0300"
+    name: str = Field("Pictune", min_length=1, max_length=64)
+
+
+@router.get("/library/assets")
+def assets(date: date | None=None, favorite: bool | None=None, min_rating: int=Query(0,ge=0,le=5),
+           search: str="", api=Depends(backend)):
+    return api.library.assets(date.isoformat() if date else None, favorite, min_rating, search)
+
+
+@router.post("/library/assets")
+def upload_asset(file: UploadFile=File(...), api=Depends(backend)):
+    with checked(), TemporaryDirectory(dir=api.library.staging_root) as temp:
+        filename = Path(file.filename or "").name
+        if not filename or filename in (".", ".."):
+            raise ValueError("缺少照片文件名")
+        path = Path(temp) / filename
+        with path.open("xb") as dest:
+            shutil.copyfileobj(file.file, dest)
+        return api.library.ingest_file(path, "upload")
+
+
+@router.get("/library/dates")
+def dates(api=Depends(backend)):
+    return api.library.dates()
+
+
+@router.get("/library/assets/{asset_id}/thumb")
+def thumb(asset_id: str, api=Depends(backend)):
+    with checked():
+        row = api.library.asset(asset_id)
+        return FileResponse(api.library.root / row["thumb_path"],media_type="image/jpeg")
+
+
+@router.post("/library/assets/{asset_id}/open")
+def open_asset(asset_id: str, api=Depends(backend)):
+    with checked(), master_slot:
+        row = api.library.asset(asset_id)
+        with (api.library.root / row["file_path"]).open("rb") as stream:
+            s = store.create(stream,row["original_name"])
+        with s.lock:
+            if row["recipe_json"]:
+                s.tables.update(api.library.recipe_tables(asset_id))
+                s.commit(json.loads(row["recipe_json"]), "恢复照片库配方。")
+            return dict(s.payload(True),asset_id=asset_id)
+
+
+@router.patch("/library/assets/{asset_id}")
+def edit_asset(asset_id: str, edit: Edit, api=Depends(backend)):
+    tables = {}
+    if edit.recipe and (edit.recipe.lut_id or edit.recipe.reference_id):
+        if edit.session_id:
+            s = session(edit.session_id)
+            with s.lock:
+                tables = s.tables.copy()
+        else:
+            # Existing clients submit only the recipe. Resource IDs are session-generated UUIDs.
+            with store.lock:
+                sessions = list(store.sessions.values())
+            for s in sessions:
+                with s.lock:
+                    tables.update({k:s.tables[k] for k in (edit.recipe.lut_id,edit.recipe.reference_id)
+                                   if k in s.tables})
+    with checked():
+        return api.library.update(asset_id, edit.rating, edit.favorite,
+                                  edit.recipe.model_dump() if edit.recipe else None, tables)
+
+
+@router.delete("/library/assets/{asset_id}", status_code=204)
+def delete_asset(asset_id: str, api=Depends(backend)):
+    with checked():
+        api.library.delete(asset_id)
+    return Response(status_code=204)
+
+
+@router.get("/sync/usb/devices")
+def devices(api=Depends(backend)):
+    with checked():
+        return api.usb.devices()
+
+
+@router.get("/sync/usb/dates")
+def camera_dates(device_path: str, api=Depends(backend)):
+    with checked():
+        return api.usb.capture_dates(device_path)
+
+
+@router.post("/sync/usb/import", status_code=202)
+def usb_import(body: USB, background: BackgroundTasks, api=Depends(backend)):
+    job = str(uuid4())
+    def run():
+        try:
+            api.usb.import_device(body.device_path, api.library, [d.isoformat() for d in body.dates],
+                                  body.skip_existing, job)
+        except Exception as exc:
+            api.library.events.publish("sync_done",job_id=job,added=0,skipped=0,failed=1,
+                                       errors=[dict(error=str(exc))])
+    background.add_task(run)
+    return dict(job_id=job)
+
+
+@router.post("/sync/folder")
+def folder_import(body: Folder, api=Depends(backend)):
+    with checked():
+        return import_from_folder(body.folder_path,api.library)
+
+
+@router.get("/sync/ftp/status")
+def ftp_status(api=Depends(backend)):
+    return api.ftp.status()
+
+
+@router.post("/sync/ftp/start")
+def ftp_start(body: FTP, api=Depends(backend)):
+    with checked():
+        return api.ftp.start(**(body.model_dump() | {"password":body.password.get_secret_value()}))
+
+
+@router.post("/sync/ftp/stop")
+def ftp_stop(api=Depends(backend)):
+    return api.ftp.stop()
+
+
+async def stream_events(bus):
+    with bus.subscribe() as queue:
+        yield ": connected\n\n"
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), 15)
+            except TimeoutError:
+                yield ": heartbeat\n\n"
+            else:
+                yield f"event: {event['type']}\ndata: {json.dumps(event,ensure_ascii=False)}\n\n"
+
+
+@router.get("/sync/events")
+async def events(api=Depends(backend)):
+    return StreamingResponse(stream_events(api.library.events), media_type="text/event-stream",
+                             headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
+
+
+@router.get("/nikon/recipes")
+def recipes(api=Depends(backend)):
+    return api.library.recipes()
+
+
+@router.post("/nikon/recipes/import")
+def upload_pc(file: UploadFile=File(...), api=Depends(backend)):
+    with checked():
+        data = file.file.read(32*MAX_PC+1)
+        if len(data)>32*MAX_PC:
+            raise HTTPException(413, "配方包过大")
+        result = import_recipes(file.filename or "",data,api.library)
+        if not result["imported"]:
+            raise HTTPException(422, result)
+        return result
+
+
+def attachment(data, report=None, ext="NP3"):
+    if report and report["target"] == "ncp":
+        ext = "NCP"
+    headers = {"Content-Disposition":f'attachment; filename="PICCON01.{ext}"'}
+    if report:
+        headers["X-Nikon-Report"] = json.dumps(report,ensure_ascii=True,separators=(",",":"))
+    return Response(data, media_type="application/octet-stream", headers=headers)
+
+
+@router.get("/nikon/recipes/{recipe_id}/download")
+def download(recipe_id: str, target: Target | None=None, api=Depends(backend)):
+    with checked():
+        original = api.library.pc_bytes(recipe_id)
+        spec = parse_nikon_pc(original)
+        if not target:
+            return attachment(original,ext="NCP" if spec.format=="ncp" else "NP3")
+        return attachment(*export_with_report(spec,spec.name,target))
+
+
+@router.post("/session/{sid}/apply-np3/{recipe_id}")
+def apply_pc(sid: str, recipe_id: str, api=Depends(backend)):
+    s = session(sid)
+    with checked(), s.lock:
+        spec = parse_nikon_pc(api.library.pc_bytes(recipe_id))
+        s.commit(np3_to_recipe_patch(spec), "应用尼康配方 " + spec.name)
+        return s.payload()
+
+
+@router.post("/session/{sid}/export-np3")
+def export_pc(sid: str, body: Export, api=Depends(backend)):
+    s = session(sid)
+    with checked(), s.lock:
+        data, report = export_with_report(s.recipe, body.name, body.target, s.tables)
+        report["recipe_id"] = api.library.save_pc(data,"exported")
+        return attachment(data,report)
+

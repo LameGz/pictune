@@ -114,6 +114,50 @@ def color_mixer(rgb, recipe, amount):
     return np.maximum(from_oklab(lab), 0)
 
 
+def point_curve(rgb, points):
+    if not points:
+        return rgb
+    x, y = np.asarray(points).T
+    return np.interp(rgb, x, y).astype(np.float32)
+
+
+# Blender bands and grading are display-space approximations to Nikon processing.
+DISPLAY_HUES = (0, 30, 60, 120, 180, 240, 270, 315)
+WHEELS = ("highlight", "midtone", "shadow")
+
+
+def nikon_display(rgb, r):
+    """Static display-sRGB transform shared by the camera fitter and live preview."""
+    adjusted = rgb * np.exp2(r.exposure_ev + r.brightness / 100 +
+                             np.array([1, 0, -1], np.float32) * (r.warmth * .003 + r.wb_temp * .24))
+    adjusted[..., 1] *= 2 ** (r.wb_tint * .18)
+    adjusted = point_curve(adjusted, r.tone_curve_points)
+    adjusted = (adjusted - .5) * (1 + r.contrast * .008) + .5
+    light = np.clip(luminance(adjusted), 0, 1)
+    lift = (r.blacks * (1-light)**5 + r.shadows * 4*light*(1-light)**3 +
+            r.highlights * 4*light**3*(1-light) + r.whites * light**5) * .003
+    adjusted = np.clip(adjusted + lift[..., None], 0, 1).astype(np.float32)
+    hsv = cv2.cvtColor(adjusted, cv2.COLOR_RGB2HSV)
+    hue, sat, value = cv2.split(hsv)
+    bands = np.array([[getattr(r, f"{h}_{op}") for h in HUES] for op in ("hue", "sat", "lum")])
+    dh, ds, dl = [np.interp(hue, DISPLAY_HUES, band, period=360).astype(np.float32) for band in bands]
+    hsv[..., 0] = (hue + dh + r.global_hue) % 360
+    hsv[..., 1] = np.clip(sat * (1 + (ds+r.saturation)*.01), 0, 1)
+    hsv[..., 2] = np.clip(value + dl*.004*sat, 0, 1)
+    output = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+    if r.nikon_base in (0x64d, 0x0d):
+        output = np.repeat(luminance(output)[..., None], 3, axis=-1)
+    level = np.clip(light - r.grading_balance * .003, 0, 1)
+    exponent = 3 - r.grading_blending * .02
+    for zone, weight in zip(WHEELS, (level**exponent, 4*level*(1-level), (1-level)**exponent)):
+        angle = getattr(r, zone + "_hue")
+        tint = cv2.cvtColor(np.array([[[angle, 1, 1]]], np.float32), cv2.COLOR_HSV2RGB)[0, 0]
+        tint -= luminance(tint)
+        delta = tint * (getattr(r, zone + "_sat") * .003) + getattr(r, zone + "_lum") * .0025
+        output += weight[..., None] * delta
+    return np.clip(rgb + (output - rgb) * (r.strength / 100), 0, 1)
+
+
 def add_grain(srgb, amount, rng):
     if not amount:
         return srgb

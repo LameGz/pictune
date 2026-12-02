@@ -2,15 +2,21 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>光影修图室 · AI 智能后期</title>
-    <link rel="stylesheet" href="/static/studio.css" />
-    <script src="/static/studio.js" defer></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>光影修图室 · PicTune</title>
+    <meta name="theme-color" content="#181b19" />
+    <link rel="icon" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="stylesheet" href="./studio.css" />
+    <script defer src="./np3_browser.js"></script>
+    <script defer src="./offline_engine.js"></script>
+    <script defer src="./studio.js"></script>
+    <script defer src="./workbench.js"></script>
   </head>
-  <body>
+  <body data-connected="false" data-tab="library">
     <header>
       <div class="brand">
-        <span class="mark" aria-hidden="true">◐</span>
+        <span class="mark" aria-hidden="true"><img src="./icon.svg" alt="" width="38" height="38" /></span>
         <div><strong>光影修图室</strong><span class="brand-sub"> · AI 智能后期</span></div>
       </div>
       <span id="photoInfo"></span>
@@ -18,16 +24,25 @@
         <div class="history">
           <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>
         </div>
-        <button id="creativeOpen">🎨 创意海报</button><button id="apiOpen">接入 AI API</button><button id="proOpen" disabled>⚙ 专业模式</button
-        ><a href="/architecture" target="_blank" rel="noopener">架构流水线图 ↗</a>
+        <a id="architecture" data-host hidden target="_blank" rel="noopener">架构流水线图 ↗</a>
       </nav>
     </header>
     <input
-      id="file"
+      multiple id="file"
       type="file"
       accept=".jpg,.jpeg,.png,.webp,.tif,.tiff,.nef,.cr2,.cr3,.arw,.dng,.raf,.orf,.rw2"
       hidden
     />
+    <nav id="tabs" aria-label="工作台导航">
+      <button data-tab="library" aria-current="page">📷 照片库</button><button data-tab="studio">✨ 修图台</button>
+      <button data-tab="nikon">🎞️ 尼康云创</button><button data-tab="sync">🔄 同步与设置</button>
+    </nav>
+    <main id="libraryPanel">
+      <div class="page-heading"><h1>照片库</h1><button id="libraryChoose" class="primary">📱 选照片 / USB-C 读卡器导入</button></div>
+      <section data-host><div class="page-heading"><h2>电脑相册</h2><button id="favFilter" aria-pressed="false">只看收藏</button></div>
+        <div id="dates" class="actions"></div><div id="assets" class="tile-grid"></div></section>
+      <section><h2>本机最近编辑</h2><div id="recent" class="tile-grid"></div></section>
+    </main>
     <main id="welcome">
       <section id="drop" aria-label="拖入照片">
         <div class="hero-photo"></div>
@@ -35,9 +50,7 @@
           <span class="drop-icon" aria-hidden="true">⇧</span>
           <h1>拖入你的照片</h1>
           <p>
-            手机 JPG / PNG、高清 TIFF 与相机 RAW<br /><small
-              >NEF · CR2 / CR3 · ARW · DNG · RAF · ORF · RW2</small
-            >
+            从相册或读卡器选图<br /><small>JPG · PNG · WebP<span data-host> · TIFF · 相机 RAW</span></small>
           </p>
           <button class="primary choose">选择照片 <span aria-hidden="true">↗</span></button>
           <button id="backToPhoto" hidden>返回当前照片</button>
@@ -47,17 +60,17 @@
         <h2>用样片试一试</h2>
         <div class="sample-grid">
           <button class="sample" data-demo="landscape">
-            <img src="/api/v2/samples/landscape.jpg" alt="逆光中的山与湖" /><span
+            <img src="./previews/landscape.jpg" alt="逆光中的山与湖" /><span
               >试修风光样片 <b>↗</b></span
             >
           </button>
           <button class="sample" data-demo="portrait">
-            <img src="/api/v2/samples/portrait.jpg" alt="暖色棚拍侧光人像" /><span
+            <img src="./previews/portrait.jpg" alt="暖色棚拍侧光人像" /><span
               >试修人像样片 <b>↗</b></span
             >
           </button>
           <button class="sample" data-demo="commercial">
-            <img src="/api/v2/samples/commercial.jpg" alt="棚拍琥珀色香水瓶" /><span
+            <img src="./previews/commercial.jpg" alt="棚拍琥珀色香水瓶" /><span
               >试修商业暗调样片 <b>↗</b></span
             >
           </button>
@@ -84,7 +97,7 @@
           </div>
           <div id="stage">
             <div id="picture">
-              <img id="after" alt="成片" /><img id="before" alt="原图" />
+              <canvas id="offlineCanvas" hidden aria-label="本机调色预览"></canvas><img id="after" alt="成片" /><img id="before" alt="原图" />
               <div id="divider"><i>‹ ›</i></div>
               <input
                 id="split"
@@ -111,14 +124,14 @@
             </div>
           </div>
           <div class="savebar">
-            <button class="primary" id="saveJpg">↓ 保存高清照片 (JPG)</button
-            ><button id="saveTiff">保存无损成片 (16-bit TIFF)</button>
+            <span id="nikonBadge" hidden></span><button id="exportPC">导出 Z30 机内 .NP3</button><button class="primary" id="saveJpg">↓ 保存高清照片 (JPG)</button
+            ><button data-host-editor id="saveTiff">保存无损成片 (16-bit TIFF)</button>
           </div>
         </section>
         <aside class="controls">
           <section>
             <h2>选个好看的风格</h2>
-            <div id="styles"></div>
+            <div id="styles"></div><label id="filmChoice" hidden>胶片色表<select id="filmSelect" aria-label="胶片色表"></select></label>
           </section>
           <section>
             <div class="section-title">
@@ -157,6 +170,24 @@
           </section>
         </aside>
       </div>
+    </main>
+    <main id="nikonPanel" hidden>
+      <div class="page-heading"><h1>尼康云创</h1><button id="importPC" class="primary">📥 导入 .NP3 / .NCP / .zip 配方包</button></div>
+      <input id="pcFiles" type="file" accept=".np3,.ncp,.zip" multiple hidden />
+      <p class="hint">Z30 拷卡：拷入 SD 卡 NIKON/CUSTOMPC 目录 → Z30 菜单「管理优化校准 → 载入/保存」。0310 灵活颜色会近似转换为 0300。</p>
+      <div id="recipeCards" class="tile-grid"></div>
+    </main>
+    <main id="syncPanel" hidden>
+      <div class="page-heading"><h1>同步与设置</h1><span id="mode" role="status">正在检查电脑主机…</span></div>
+      <p id="offlineStatus" class="hint" role="status"></p>
+      <section><h2>电脑主机</h2><form id="hostForm" class="actions"><input id="hostUrl" type="url" aria-label="电脑主机地址" placeholder="http://192.168.x.x:8765" /><button>测试连接</button></form><p id="hostStatus" role="status"></p></section>
+      <section data-host><h2>Z30 USB 相机</h2><div class="actions"><button id="findUSB">查找 USB 相机</button><select id="usbDevices" aria-label="相机"></select><button id="syncUSB" disabled>同步相机照片</button></div><div id="usbDates" class="actions" aria-label="选择拍摄日期"></div>
+        <p class="hint">未勾选日期时导入全部拍摄日。</p></section>
+      <section data-host><h2>读卡器或文件夹</h2><form id="folderForm" class="actions"><input id="folderPath" placeholder="电脑上的读卡器目录" aria-label="读卡器目录" required /><button>导入目录</button></form><p id="syncStatus" role="status"></p></section>
+      <section data-host><h2>FTP 收件箱</h2><p class="hint">供支持 FTP 的设备使用。请在可信局域网内填写电脑的局域网 IP、端口和登录信息。</p>
+        <form id="ftpForm" class="actions"><input id="ftpHost" placeholder="电脑局域网 IP" aria-label="FTP 地址" required /><input id="ftpPort" type="number" value="2121" min="1" max="65535" aria-label="FTP 端口" required /><input id="ftpUser" placeholder="用户名" aria-label="FTP 用户名" required /><input id="ftpPass" type="password" placeholder="密码" aria-label="FTP 密码" required /><button>启动收件箱</button></form>
+        <div class="actions"><span id="ftpStatus" role="status"></span><button id="stopFTP" disabled>停止接收</button></div></section>
+      <section><div class="actions"><button id="installPwa">📲 安装到手机桌面 (PWA)</button><button data-host id="apiOpen">🔌 接入 AI API</button><button data-host id="creativeOpen">🎨 创意海报工坊</button><button data-host-editor id="proOpen" disabled>⚙️ 专业模式</button></div><p id="installStatus" role="status"></p></section>
     </main>
     <dialog id="apiDialog">
       <form id="settings">

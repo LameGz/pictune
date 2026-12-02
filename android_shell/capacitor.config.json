@@ -1,0 +1,7 @@
+{
+  "appId": "com.pictune.studio",
+  "appName": "PicTune 光影修图",
+  "webDir": "../dist_offline",
+  "android": {"allowMixedContent": true},
+  "server": {"androidScheme": "https"}
+}

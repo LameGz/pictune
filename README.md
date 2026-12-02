@@ -1,4 +1,4 @@
-# 光影修图室 · V3
+# 光影修图室 · PicTune
 
 拖入照片就能看到第一次调整。选风格、拉滑块、说一句想怎么改，最后用原图尺寸保存。默认「✨ AI 一键变好看」使用 80% 强度，照片和参考图由本机处理，原件始终保留。
 
@@ -145,3 +145,14 @@ python scripts/v3_visual_proof.py "路径/curl_example_test_input" --raw "路径
 ```
 
 脚本生成 AI 前后对比、胶片四宫格、参考图三联图，并在提供 RAW 时生成额外对比、实测代理处理与完整 TIFF 导出耗时。对照图旁的 `measurements.json` 记录素材、分辨率、各风格相对原图的像素变化、全黑或全白新增比例及实际位深。
+
+## Z30、尼康云创与安卓离线工作台
+
+- **照片库**支持从电脑相册按拍摄日或收藏筛选，标记 RAW + JPG 配对。点照片进入修图台，修改会保存到照片库。联机时，可在「同步与设置」查找 USB 连接的 Z30，或输入电脑读卡器的 DCIM 目录导入。新增照片随同步事件刷新。Z30 通过 USB 或读卡器导入，FTP 收件箱供具备 FTP 发送功能的相机使用。
+- **修图台**在手机和桌面共用。同源或配置的主机可用时，保留 RAW 显影、HuiZeng AI、VLM、专业抽屉、海报和 TIFF。独立运行时，用浏览器支持的照片格式、本地风格、六张 GlassMeter 色表、尼康配方、OKLab 参考图抄色和中文指令修图。支持原尺寸 JPG、撤销、重做和细节查看。照片原件、最近编辑和导入配方保存在当前浏览器的 IndexedDB。
+- **尼康云创**可导入 NP3（0300 / 0310）、NCP 或 ZIP，预览曲线并套用。下载原件保留原始字节。导出 Z30 机内版会生成 `PICCON01.NP3`，拷入 SD 卡 `NIKON/CUSTOMPC`，在 Z30 的「管理优化校准 → 载入/保存」中载入。灵活颜色、参考图和胶片 LUT 转换为经典优化校准时会近似拟合。
+- **同步与设置**显示当前运行模式，也可填写电脑主机并测试连接。浏览器安装 PWA 前需用 HTTPS 或 localhost 完成首次缓存。用安卓壳可在第一次打开时就断网编辑。
+
+在根目录运行 `python scripts/build_offline_web.py` 即可生成 `dist_offline/`。可用 `python -m http.server 8890 --directory dist_offline` 在本机验证，或将目录内容部署到 HTTPS 静态站。手机安装、三条命令打 APK、Tailscale 与跨源配置见 [安卓使用指南](android_shell/README.md)。
+
+浏览器验收使用 Python Playwright 和无头 Edge（Windows）。其他平台运行 `python -m playwright install chromium`。执行 `python -m pytest -q` 会同时验证后端、静态子路径部署和断网后的实际导出。

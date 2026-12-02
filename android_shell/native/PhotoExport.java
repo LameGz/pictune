@@ -1,0 +1,71 @@
+package com.pictune.studio;
+
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.IOException;
+import java.io.OutputStream;
+
+@CapacitorPlugin(name = "PhotoExport")
+public class PhotoExport extends Plugin {
+    @PluginMethod public void save(PluginCall call) {
+        String mime = call.getString("mime", "application/octet-stream");
+        String name = call.getString("name", "PicTune.jpg");
+        if (Build.VERSION.SDK_INT < 29) {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mime).putExtra(Intent.EXTRA_TITLE, name);
+            startActivityForResult(call, intent, "documentChosen");
+            return;
+        }
+        boolean image = "image/jpeg".equals(mime);
+        Uri collection = image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, (image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/PicTune");
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = null;
+        try {
+            uri = getContext().getContentResolver().insert(collection, values);
+            write(uri, call);
+            values.clear();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            getContext().getContentResolver().update(uri, values, null, null);
+            call.resolve();
+        } catch (Exception e) {
+            if (uri != null) getContext().getContentResolver().delete(uri, null, null);
+            call.reject("无法保存文件", e);
+        }
+    }
+
+    @ActivityCallback private void documentChosen(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            call.reject("已取消保存");
+            return;
+        }
+        try {
+            write(result.getData().getData(), call);
+            call.resolve();
+        } catch (Exception e) { call.reject("无法保存文件", e); }
+    }
+
+    private void write(Uri uri, PluginCall call) throws IOException {
+        if (uri == null) throw new IOException("未取得保存位置");
+        try (OutputStream output = getContext().getContentResolver().openOutputStream(uri)) {
+            if (output == null) throw new IOException("无法写入");
+            output.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+        }
+    }
+}

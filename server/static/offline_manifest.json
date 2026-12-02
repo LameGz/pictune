@@ -1,0 +1,136 @@
+{
+  "film_luts": [
+    {
+      "id": "kodak-portra-400",
+      "name": "Kodak Portra 400",
+      "path": "assets/film_luts/kodak-portra-400.cube",
+      "size": 33,
+      "source": "GlassMeter by Glass Works · CC BY 4.0"
+    },
+    {
+      "id": "kodak-gold-200",
+      "name": "Kodak Gold 200",
+      "path": "assets/film_luts/kodak-gold-200.cube",
+      "size": 33,
+      "source": "GlassMeter by Glass Works · CC BY 4.0"
+    },
+    {
+      "id": "fuji-velvia-50",
+      "name": "Fuji Velvia 50",
+      "path": "assets/film_luts/fuji-velvia-50.cube",
+      "size": 33,
+      "source": "GlassMeter by Glass Works · CC BY 4.0"
+    },
+    {
+      "id": "fuji-provia-100f",
+      "name": "Fuji Provia 100F",
+      "path": "assets/film_luts/fuji-provia-100f.cube",
+      "size": 33,
+      "source": "GlassMeter by Glass Works · CC BY 4.0"
+    },
+    {
+      "id": "cinestill-800t",
+      "name": "CineStill 800T",
+      "path": "assets/film_luts/cinestill-800t.cube",
+      "size": 33,
+      "source": "GlassMeter by Glass Works · CC BY 4.0"
+    },
+    {
+      "id": "kodak-ektar-100",
+      "name": "Kodak Ektar 100",
+      "path": "assets/film_luts/kodak-ektar-100.cube",
+      "size": 33,
+      "source": "GlassMeter by Glass Works · CC BY 4.0"
+    }
+  ],
+  "nikon_recipes": [
+    {
+      "id": "builtin-kodak-portra-400",
+      "name": "Kodak Portra 400",
+      "path": "assets/nikon_recipes/kodak-portra-400.NP3",
+      "source": "GlassMeter 色表拟合 · CC BY 4.0"
+    },
+    {
+      "id": "builtin-kodak-gold-200",
+      "name": "Kodak Gold 200",
+      "path": "assets/nikon_recipes/kodak-gold-200.NP3",
+      "source": "GlassMeter 色表拟合 · CC BY 4.0"
+    },
+    {
+      "id": "builtin-fuji-velvia-50",
+      "name": "Fuji Velvia 50",
+      "path": "assets/nikon_recipes/fuji-velvia-50.NP3",
+      "source": "GlassMeter 色表拟合 · CC BY 4.0"
+    },
+    {
+      "id": "builtin-fuji-provia-100f",
+      "name": "Fuji Provia 100F",
+      "path": "assets/nikon_recipes/fuji-provia-100f.NP3",
+      "source": "GlassMeter 色表拟合 · CC BY 4.0"
+    },
+    {
+      "id": "builtin-cinestill-800t",
+      "name": "CineStill 800T",
+      "path": "assets/nikon_recipes/cinestill-800t.NP3",
+      "source": "GlassMeter 色表拟合 · CC BY 4.0"
+    },
+    {
+      "id": "builtin-kodak-ektar-100",
+      "name": "Kodak Ektar 100",
+      "path": "assets/nikon_recipes/kodak-ektar-100.NP3",
+      "source": "GlassMeter 色表拟合 · CC BY 4.0"
+    }
+  ],
+  "styles": {
+    "ai_auto": {
+      "name": "自然光色",
+      "path": "previews/ai_auto.jpg",
+      "film": null
+    },
+    "portra_portrait": {
+      "name": "🌸 柯达 Portra 质感人像",
+      "path": "previews/portra_portrait.jpg",
+      "film": "kodak-portra-400"
+    },
+    "fresh_jp_portrait": {
+      "name": "🎐 日系清透空气人像",
+      "path": "previews/fresh_jp_portrait.jpg",
+      "film": null
+    },
+    "velvia_landscape": {
+      "name": "🏔️ 富士 Velvia 电影风光",
+      "path": "previews/velvia_landscape.jpg",
+      "film": "fuji-velvia-50"
+    },
+    "gold_film": {
+      "name": "🎞️ 柯达 Gold 复古胶片",
+      "path": "previews/gold_film.jpg",
+      "film": "kodak-gold-200"
+    },
+    "cinestill_cinema": {
+      "name": "🎬 青橙电影感（CineStill）",
+      "path": "previews/cinestill_cinema.jpg",
+      "film": "cinestill-800t"
+    },
+    "provia_clean": {
+      "name": "☀️ 富士 Provia 通透自然",
+      "path": "previews/provia_clean.jpg",
+      "film": "fuji-provia-100f"
+    },
+    "commercial_noir": {
+      "name": "🖤 大师同轴商业暗调",
+      "path": "previews/commercial_noir.jpg",
+      "film": null
+    }
+  },
+  "samples": {
+    "landscape": "previews/landscape.jpg",
+    "portrait": "previews/portrait.jpg",
+    "commercial": "previews/commercial.jpg"
+  },
+  "credits": [
+    "assets/film_luts/LICENSE.txt",
+    "assets/film_luts/ATTRIBUTION.md",
+    "assets/nikon_recipes/ATTRIBUTION.md"
+  ]
+}
