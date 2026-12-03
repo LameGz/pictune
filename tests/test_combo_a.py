@@ -87,7 +87,8 @@ def jpeg(image, metadata=b""):
 
 
 def node(script, *args):
-    process = subprocess.run(["node", "-e", script, *map(str, args)], cwd=ROOT, check=True, capture_output=True)
+    process = subprocess.run(["node", "-e", script, *map(str, args)], cwd=ROOT, capture_output=True)
+    assert process.returncode == 0, process.stderr.decode("utf-8", errors="replace")
     return json.loads(process.stdout) if process.stdout else None
 
 
@@ -136,29 +137,89 @@ def test_library_exif_endpoint(tmp_path, monkeypatch):
     assert result.json() == read_exif(path)
 
 
-@pytest.mark.parametrize("style", ["classic", "gallery", "film"])
+@pytest.mark.parametrize("style", ["classic", "blur", "polaroid", "film", "gallery"])
 def test_exif_frame_geometry_and_privacy(style):
-    node("""
+    node(r"""
         const assert = require('node:assert/strict'), e = require('./server/static/exif_frame.js');
         const style = process.argv[1];
         const meta = { model: 'NIKON Z 30', lensModel:'DX 16-50mm', focalLength:50,
           fNumber:6.3, exposureTime:1/60, iso:800, dateTimeOriginal:'2026:12:03 13:48:50',
-          gpsLatitude:31.23, gpsLongitude:121.47 };
+          gpsLatitude:31.23, gpsLongitude:121.47, totalShutterCount:1001,
+          mechanicalShutterCount:904, serialNumber:'1234567' };
+        function record(w,h,frame) {
+          const ops = [], target = { textAlign: 'start', measureText: text => ({width: text.length * 10}) };
+          const gradient = { addColorStop: (...args) => ops.push(['stop', ...args]) };
+          const ctx = new Proxy(target, {
+            get(obj, key) {
+              if (key in obj) return obj[key];
+              return (...args) => {
+                ops.push([key, ...args]);
+                if (key.startsWith('create') && key.endsWith('Gradient')) return gradient;
+              };
+            },
+            set(obj, key, value) {
+              ops.push(['set', key, value === gradient ? 'gradient' : value]);
+              obj[key] = value;
+              return true;
+            }
+          });
+          const scratch = e.paintBackground(ctx,w,h,style,frame);
+          ctx.drawImage('photo',frame.x,frame.y,w,h);
+          e.paint(ctx,w,h,style,frame,scratch);
+          scratch.dispose();
+          return ops;
+        }
         for (const [w,h] of [[1800,1200],[1200,1800]]) {
           const layout = e.layout(w,h,style,meta,{date:true,filter:'Portra'});
           assert.equal(layout.width, w + 2*layout.x);
           assert.equal(layout.height, h + layout.y + layout.footer);
-          assert.ok(layout.footer > layout.y && layout.left[0] === 'Nikon Z 30');
-          const ops = [];
-          const ctx = { fillRect(...args) { ops.push(args); }, fillText(...args) { ops.push(args); } };
-          e.paint(ctx,w,h,style,layout);
-          assert.deepEqual(ops[3], [0,layout.y+h,layout.width,layout.footer]);
-          assert.ok(ops.some(o => typeof o[0] === 'string' && o[0].includes('ISO 800')));
-          assert.ok(!JSON.stringify(ops).includes('31.23') && !JSON.stringify(ops).includes('121.47'));
-          assert.equal(layout.right.some(x => x.includes('Portra')), style === 'film');
+          assert.equal(layout.left[0], 'Nikon Z 30');
+          const ops = record(w,h,layout);
+          assert.deepEqual(ops.find(op => op[0] === 'drawImage'), ['drawImage','photo',layout.x,layout.y,w,h]);
+          assert.deepEqual(ops, record(w,h,e.layout(w,h,style,meta,{date:true,filter:'Portra'})));
+          const captions = ops.filter(op => op[0] === 'fillText').map(op => op[1]).join(' ');
+          assert.match(captions, /ISO 800/);
+          assert.match(captions, /Portra/i);
+          assert.doesNotMatch(captions, /31\.23|121\.47|1001|904|1234567|undefined|NaN/);
+          assert.equal(layout.lcd, '');
+          assert.equal(e.layout(w,h,style,{}, {lcd:true}).lcd, '');
+          assert.equal(e.layout(w,h,style,meta,{lcd:true}).lcd, "'26 12 03");
+          const noDate = e.layout(w,h,style,meta,{date:false});
+          assert.ok(!record(w,h,noDate).some(op => op[0] === 'fillText' && op[1].includes('2026.12.03')));
+          assert.equal(e.layout(w,h,style,{dateTimeOriginal:'2026:02:30'},{lcd:true}).lcd, '');
+          if (style === 'film') {
+            assert.ok(w > h ? layout.y > layout.x : layout.x > layout.y);
+            for (const side of ['top','bottom']) {
+              const perfs = layout.perfs.filter(perf => perf.side === side);
+              assert.ok(perfs.length >= 8);
+              perfs.forEach((perf,i) => assert.ok(Math.abs(perf.x + perf.w
+                + perfs[perfs.length-1-i].x - Math.max(layout.width,layout.height)) <= 1));
+            }
+          }
+          if (style === 'blur' || style === 'gallery') assert.ok(layout.radius > 0);
+          if (style === 'polaroid') assert.ok(layout.footer >= 4*layout.y);
           const empty = e.layout(w,h,style,{});
           assert.deepEqual(empty.left.concat(empty.right), []);
-          assert.equal(empty.footer, empty.y);
+          const emptyOps = record(w,h,empty);
+          assert.ok(!emptyOps.some(op => op[0] === 'fillText'));
+          assert.ok(!emptyOps.flat().some(value => value === undefined || Number.isNaN(value)));
+          assert.equal(empty.footer, style === 'polaroid' ? .27*Math.min(w,h) : empty.y);
+        }
+    """, style)
+
+
+@pytest.mark.parametrize("style", ["none", ""])
+def test_exif_frame_identity(style):
+    node("""
+        const assert = require('node:assert/strict'), e = require('./server/static/exif_frame.js');
+        const style = process.argv[1];
+        for (const [w, h] of [[1800, 1200], [1200, 1800]]) {
+          const f = e.layout(w,h,style,{iso:800},{filter:'Portra'});
+          assert.deepEqual([f.width,f.height,f.x,f.y,f.footer], [w,h,0,0,0]);
+          const ctx = new Proxy({}, {get() { throw Error('Unexpected canvas operation'); }});
+          const scratch = e.paintBackground(ctx,w,h,style,f);
+          e.paint(ctx,w,h,style,f,scratch);
+          scratch.dispose();
         }
     """, style)
 
@@ -342,13 +403,21 @@ def test_combo_a_usb_offline_390x844(pocket):
         expect(page.locator("#exifDetails")).to_contain_text("机械快门次数904")
         expect(page.locator("#exifDetails")).to_contain_text("FLAT · 0300")
         expect(page.locator("#exifDetails")).to_contain_text("NIKKOR Z DX 16-50mm")
+        page.locator('[data-tab="filter"]').click()
+        page.locator('#toolbar [data-tool="frame"]').click()
+        page.locator('#frameCards [data-frame="classic"]').click()
         page.locator("#frameDate").check()
         dimensions = set()
-        for index, style in enumerate(("classic", "gallery", "film"), start=3):
-            page.locator("#frameStyle").select_option(style)
+        for index, style in enumerate(("classic", "blur", "polaroid", "film"), start=3):
+            page.locator(f'#frameCards [data-frame="{style}"]').click()
             expect(page.locator("#framePreview")).to_be_visible()
+            page.wait_for_function("""style => {
+              const c=document.querySelector('#framePreview'), p=document.querySelector('#graded');
+              const f=ExifFrame.layout(p.width,p.height,style,photo.meta,{date:true});
+              return c.width===f.width && c.height===f.height;
+            }""", arg=style)
             dimensions.add(tuple(page.locator("#framePreview").evaluate("c => [c.width,c.height]")))
-            page.locator("#saveFrame").click()
+            page.locator("#save").click()
             page.wait_for_function("n => usbTest.saved.length === n", arg=index)
             payload = page.evaluate("usbTest.saved.at(-1).data")
             expected = page.evaluate("""style => {
@@ -357,8 +426,8 @@ def test_combo_a_usb_offline_390x844(pocket):
             with Image.open(BytesIO(base64.b64decode(payload))) as output:
                 assert output.format == "JPEG" and output.size == tuple(expected)
                 assert not output.getexif()
-        assert len(dimensions) == 3
-        page.locator("#frameLive").uncheck()
+        assert len(dimensions) == 4
+        page.locator('#frameCards [data-frame="none"]').click()
         expect(page.locator("#framePreview")).to_be_hidden()
         assert page.evaluate("document.documentElement.scrollWidth === 390 && innerHeight === 844")
         assert not errors and not api

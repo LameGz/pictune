@@ -10,7 +10,7 @@
 - 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
 - Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。
 - 「导出」中的「保存原图 JPG」保存未经滤镜处理的图像。已有 JPEG 原字节保存，NEF 保存其 JPEG 预览。滤镜页的「存高清图」会应用当前滤镜。
-- 在「EXIF 相框」选择经典底部白框、暗黑影廊框或极简胶片细边，实时预览后保存全尺寸 JPG。可显示拍摄日期，胶片细边可显示滤镜名。照片缺少 EXIF 时仍可加细边。「快门数 / EXIF 信息」分别显示总拍摄次数和机械快门次数，有值才显示。相框省略 GPS。 [Nikon LensData 解码表 MIT 许可](../server/static/mobile/NikonLensData-MIT.txt)
+- 在「滤镜 → 相框」选择经典白框、光影、拍立得或胶片，实时预览后用「存高清图」保存。各款均可显示日期和滤镜名，拍立得支持题词，胶片可加橙色日期。「导出 → 快门数 / EXIF 信息」显示有记录的总拍摄次数和机械快门次数。 [Nikon LensData 解码表 MIT 许可](../server/static/mobile/NikonLensData-MIT.txt)
 - 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。这个路径只保留基础参数，Z30 会丢弃曲线。
 
 ## USB-C OTG 浏览和保存原片
@@ -24,10 +24,9 @@ Wi-Fi 和读卡器也支持同一套挑片功能。清晰度由已读取的缩�
 
 ## USB-C OTG 写入 Z30 机身曲线
 
-1. 唤醒 Z30，用 USB-C 数据线直连支持 OTG 的 Android 手机。打开「导出」，点「连接 USB-C 读取槽位」，然后在系统提示中允许访问。
-2. 选用当前滤镜拟合、121 套机身预设之一，或从参考照片离线拟合 256 点影调。参考照片可用 JPG、PNG、WebP、NEF 内嵌 JPEG，或 Android 9 及以上且设备解码器支持的 HEIC。可预览和编辑名称、锐化、清晰度与饱和度，也可单独导出 614 字节的 `.z30` 或 `.bin`。
-3. 默认目标是 C9。确认目标后点击「写入并逐字节校验」。占用槽位需要再次确认。应用先把原载荷写入私有目录 `files/z30_backups/`，再写入相机，最后核对读回的全部 614 字节。
-4. 可以从「槽位备份与恢复」把完整载荷恢复到所选槽位。36 字节仅参数槽位和空槽只保留原始备份；Z30 曲线写入接口需要 614 字节。
+1. 唤醒 Z30，用 USB-C 数据线直连支持 OTG 的 Android 手机。在「滤镜」选好效果后点「存进 Z30」。机身预设直接采用原生曲线，其他滤镜自动转换影调，也可先用「参考图提取影调」。
+2. 选槽位后点「USB-C 写入 Z30」，按系统提示授权。读取前推荐 C9，读取后优先推荐编号最大的空槽。占用槽位需要在面板内确认，应用把原载荷备份到 `files/z30_backups/`，写入后逐字节校验读回结果。
+3. 「高级选项」可调整名称、锐化、清晰度与饱和度，导出 `.z30`、`.bin` 或 `.NP3`，也可恢复完整曲线备份。「导出 → 管理 Z30 槽位」可直接打开高级选项。
 
 Z30 C 1.20 的 USB 写入由上游在真机验证。PicTune 的 USB-C OTG 和 Wi-Fi 写入目前仍需现场真机核验。Windows 相机同步继续使用原有 MTP 路径。
 
@@ -40,7 +39,7 @@ Z30 C 1.20 的 USB 写入由上游在真机验证。PicTune 的 USB-C OTG 和 Wi
 
 Windows 电脑可连相机热点或与相机接入同一 Wi-Fi，再运行 PicTune 服务并在浏览器访问 `http://127.0.0.1:8891/mobile/#sync`。相机若使用「连接至电脑」模式，首次配对请按尼康手册操作，电脑的 PicTune 服务需要能访问相机的 PTP/IP 端口。 [尼康 Z30 电脑连接说明](https://onlinemanual.nikonimglib.com/z30/en/10-02.html)
 
-Wi-Fi 已连接时，「导出」可以启用「尝试 Wi-Fi 直写（实验性）」。覆盖确认、备份及读回一致性要求与 USB 相同。相机无线模式可能限制槽位指令，完整曲线优先使用 USB-C OTG。
+Wi-Fi 已连接时，可在「存进 Z30 → 高级选项」启用「尝试 Wi-Fi 直写（实验性）」。覆盖确认、备份及读回一致性要求与 USB 相同。相机无线模式可能限制槽位指令，完整曲线优先使用 USB-C OTG。
 
 ## 读卡器和电脑同步
 

@@ -29,6 +29,21 @@ let stripCategory = "all",
   libraryCategory = "all",
   split = false,
   splitAt = 0.5;
+const MAX_PIXELS = 36e6;
+const frameDefaults = { style: "none", date: true, filter: true, lcd: false };
+const frameState = (() => {
+  try {
+    const { style = "none", date = true, filter = true, lcd = false } = JSON.parse(localStorage.getItem("pocket-frame") || "{}");
+    return { style, date, filter, lcd };
+  } catch {
+    return { ...frameDefaults };
+  }
+})();
+if (frameState.style === "gallery") frameState.style = "blur";
+if (!ExifFrame.styles.includes(frameState.style)) frameState.style = "none";
+const thumbCache = new Map(), thumbTables = new Map(), thumbQueue = [], thumbQueued = new Set();
+let thumbObserver = null, thumbWorkerQueued = false, thumbWorkerActive = false;
+let frameRaf = 0, frameCardsTimer = 0, lookToastTimer = 0, stagePress = null, frameBlur;
 const native = (name) => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins[name];
 
 function el(tag, text, className) {
@@ -38,6 +53,11 @@ function el(tag, text, className) {
   return node;
 }
 function toast(message) {
+  if ($("z30Sheet").open) {
+    delete $("z30Status").dataset.loglink;
+    $("z30Status").textContent = message;
+    return;
+  }
   clearTimeout(toastTimer);
   $("notice").textContent = message;
   $("notice").hidden = false;
@@ -63,10 +83,7 @@ function tab(id) {
   }
   if (id === "library") drawLibrary();
   if (id === "sync") task(preparePtp)();
-  if (id === "out") {
-    z30ExportOpened();
-    updateFrame();
-  }
+  if (id === "out") outOpened();
   window.scrollTo(0, 0);
 }
 function button(label, fn, className) {
@@ -133,6 +150,13 @@ function curve(row) {
   });
   return svg;
 }
+function lookKind(row) {
+  if (!row) return "original";
+  if (row.z30) return "body";
+  if (row.category === "imported") return "imported";
+  if (row.monochrome || row.category === "mono") return "mono";
+  return "color";
+}
 function drawStrip() {
   pills("pills", stripCategory, (k) => {
     stripCategory = k;
@@ -145,16 +169,119 @@ function drawStrip() {
       ...z30Presets.filter((r) => stripCategory === "favorites" && favorites.has(r.id))];
   $("looks").replaceChildren(
     ...rows.map((row) => {
-      const node = button(row?.name || "原图", () => select(row), "look");
+      const node = button(null, () => select(row), "look");
       node.dataset.id = row?.id || "original";
+      node.dataset.kind = lookKind(row);
       node.title = row?.file || "原图";
       node.setAttribute("aria-pressed", String(current === row));
-      node.prepend(swatch(row));
+      node._lookRow = row;
+      const thumb = document.createElement("canvas");
+      thumb.className = "thumb";
+      thumb.width = thumb.height = 96;
+      const fallback = swatch(row);
+      for (const prop of ["--a", "--b", "--c"]) thumb.style.setProperty(prop, fallback.style.getPropertyValue(prop));
+      const badgeText = { body: "机身", mono: "黑白", imported: "导入" }[node.dataset.kind];
+      if (badgeText) node.append(el("i", badgeText, "badge"));
+      node.append(thumb, el("span", row?.name || "原图", "name"));
       return node;
     }),
   );
   if (!rows.length) $("looks").append(el("small", "没有匹配的机身预设"));
+  drawLookThumbs();
 }
+
+function rememberThumbTable(id, table) {
+  if (thumbTables.has(id)) thumbTables.delete(id);
+  thumbTables.set(id, table);
+  while (thumbTables.size > 40) thumbTables.delete(thumbTables.keys().next().value);
+}
+function paintCachedThumb(node, data) {
+  const canvas = node.querySelector(".thumb");
+  if (!canvas || !data) return;
+  canvas.getContext("2d").putImageData(data, 0, 0);
+  canvas.dataset.ready = "1";
+}
+function queueLookThumb(node) {
+  if (!photo || !node?.isConnected) return;
+  const row = node._lookRow;
+  const key = loadId + "|" + (row?.id || "original");
+  const cached = thumbCache.get(key);
+  if (cached) {
+    paintCachedThumb(node, cached);
+    return;
+  }
+  if (thumbQueued.has(node)) return;
+  thumbQueued.add(node);
+  thumbQueue.push({ node, row, key, input: photo });
+  scheduleThumbWorker();
+}
+function scheduleThumbWorker() {
+  if (thumbWorkerQueued || thumbWorkerActive) return;
+  thumbWorkerQueued = true;
+  const run = () => {
+    thumbWorkerQueued = false;
+    processThumbQueue();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 260 });
+  else setTimeout(run, 24);
+}
+async function processThumbQueue() {
+  if (thumbWorkerActive) return;
+  thumbWorkerActive = true;
+  const start = performance.now();
+  try {
+    while (thumbQueue.length && performance.now() - start < 8) {
+      const item = thumbQueue.shift();
+      thumbQueued.delete(item.node);
+      if (item.node.isConnected && item.input === photo) await paintLookThumb(item);
+    }
+  } finally {
+    thumbWorkerActive = false;
+    if (thumbQueue.length) scheduleThumbWorker();
+  }
+}
+async function paintLookThumb({ node, row, key, input }) {
+  try {
+    let data = thumbCache.get(key);
+    if (!data) {
+      if (!row) data = input.thumb;
+      else if (row.z30) data = Z30Curve.render(input.thumb, row.z30, 1, 0, 0);
+      else {
+        let table = thumbTables.get(row.id);
+        if (!table) {
+          const r = recipe(row, false);
+          r.previewGrid = row.previewGrid;
+          table = await Offline.compile(r, catalog);
+        }
+        rememberThumbTable(row.id, table);
+        if (input !== photo) return;
+        data = Offline.render(input.thumb, table, null);
+      }
+      thumbCache.set(key, data);
+    }
+    if (input !== photo || !node.isConnected) return;
+    paintCachedThumb(node, data);
+  } catch {
+    // Thumbnail failures are intentionally non-blocking; the gradient fallback remains.
+  }
+}
+function drawLookThumbs() {
+  thumbObserver?.disconnect();
+  thumbObserver = null;
+  thumbQueue.length = 0;
+  thumbQueued.clear();
+  const nodes = [...document.querySelectorAll("#looks button.look")];
+  if (!photo || !nodes.length) return;
+  if (!("IntersectionObserver" in window)) {
+    nodes.slice(0, 14).forEach(queueLookThumb);
+    return;
+  }
+  thumbObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) if (entry.isIntersecting) queueLookThumb(entry.target);
+  }, { root: $("looks"), rootMargin: "0px 240px" });
+  for (const node of nodes) thumbObserver.observe(node);
+}
+
 function z30Matches(row, query) {
   return [row.name, row.name_en, row.description, ...row.tags].join(" ").toLowerCase().includes(query);
 }
@@ -214,9 +341,12 @@ function drawLibrary() {
 async function select(row) {
   current = row;
   if (row && !row.z30) lastColorLook = row;
-  for (const b of $("looks").children)
-    b.setAttribute("aria-pressed", String(b.dataset.id === (row?.id || "original")));
   tab("filter");
+  for (const b of $("looks").children) {
+    const active = b.dataset.id === (row?.id || "original");
+    b.setAttribute("aria-pressed", String(active));
+    if (active) b.scrollIntoView?.({ inline: "center", behavior: "smooth", block: "nearest" });
+  }
   if (photo) await render();
   else toast("选一张照片，即可套用" + (row?.name || "原图"));
 }
@@ -250,6 +380,16 @@ async function photoInput(blob, name, maxEdge = 0) {
     return { bitmap: await createImageBitmap(source), source, raw };
   }
 }
+function centerCropThumb(source) {
+  const canvas = Offline.canvas(96, 96);
+  const ctx = canvas.getContext("2d");
+  const scale = Math.max(96 / source.width, 96 / source.height);
+  const width = source.width * scale, height = source.height * scale;
+  ctx.drawImage(source, (96 - width) / 2, (96 - height) / 2, width, height);
+  const pixels = ctx.getImageData(0, 0, 96, 96);
+  canvas.width = canvas.height = 1;
+  return pixels;
+}
 async function openPhoto(blob, name) {
   const ticket = ++loadId;
   const [input, meta] = await Promise.all([photoInput(blob, name), ExifFrame.read(blob)]);
@@ -274,18 +414,22 @@ async function openPhoto(blob, name) {
   const proxy = Offline.resized(bitmap, edge),
     ctx = proxy.getContext("2d");
   photo?.bitmap.close();
-  photo = { bitmap, name, source, raw, meta, pixels: ctx.getImageData(0, 0, proxy.width, proxy.height) };
+  thumbCache.clear();
+  photo = { bitmap, name, source, raw, meta, pixels: ctx.getImageData(0, 0, proxy.width, proxy.height),
+    thumb: centerCropThumb(proxy) };
   for (const canvas of [$("before"), $("graded")]) {
     canvas.width = proxy.width;
     canvas.height = proxy.height;
   }
   $("before").getContext("2d").drawImage(proxy, 0, 0);
+  proxy.width = proxy.height = 1;
   $("photoTitle").textContent = name + (raw ? " · NEF 内嵌预览" : " · 长按看原图");
   $("welcome").hidden = true;
   $("editor").hidden = $("replacePhoto").hidden = false;
   $("strength").value = 100;
   $("brightness").value = $("warmth").value = 0;
   $("amount").value = "100%";
+  $("frameTitle").value = "";
   compare(false);
   tab("filter");
   drawStrip();
@@ -320,7 +464,7 @@ async function render() {
     $("graded").getContext("2d").putImageData(Z30Curve.render(p.pixels, selected.z30,
       r.strength / 100, r.brightness, r.warmth), 0, 0);
     $("graded").dataset.filter = selected.id;
-    if (!$("out").hidden) updateFrame();
+    framePhotoChanged();
     return;
   }
   r.previewGrid = selected?.previewGrid;
@@ -330,7 +474,13 @@ async function render() {
     .getContext("2d")
     .putImageData(Offline.render(p.pixels, table, Offline.sharp(r)), 0, 0);
   $("graded").dataset.filter = selected?.id || "original";
-  if (!$("out").hidden) updateFrame();
+  framePhotoChanged();
+}
+function framePhotoChanged() {
+  frameBlur?.scratch.dispose();
+  frameBlur = undefined;
+  updateFrame();
+  scheduleFrameCards();
 }
 function compare(on) {
   split = on;
@@ -358,14 +508,146 @@ async function saveBlob(blob, name) {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
 }
-function frameOptions(look) {
-  return { date: $("frameDate").checked, filter: $("frameFilter").checked && look?.name };
+function persistFrameState() {
+  localStorage.setItem("pocket-frame", JSON.stringify(frameState));
 }
-
-function updateFrame() {
-  $("frameTools").hidden = !photo;
-  $("frameEmpty").hidden = Boolean(photo);
-  if (!photo) return;
+function frameOptions(look) {
+  return {
+    date: frameState.date,
+    filter: frameState.filter ? cleanLookName(look) : "",
+    lcd: frameState.lcd,
+    title: $("frameTitle").value,
+  };
+}
+function cleanLookName(look) {
+  return typeof look?.name === "string" ? look.name : "";
+}
+function syncFrameControls() {
+  $("frameStyle").value = frameState.style;
+  $("frameDate").checked = frameState.date;
+  $("frameFilter").checked = frameState.filter;
+  $("frameLcd").checked = frameState.lcd;
+  for (const card of document.querySelectorAll("#frameCards [data-frame]"))
+    card.setAttribute("aria-checked", String(card.dataset.frame === frameState.style));
+  $("frameOptions").hidden = frameState.style === "none";
+  $("frameLcdChip").hidden = frameState.style !== "film";
+  $("frameTitle").hidden = frameState.style !== "polaroid";
+  $("save").classList.toggle("framed", frameState.style !== "none");
+  $("save").dataset.frameLabel = ExifFrame.labels[frameState.style] || "";
+}
+function setFrameStyle(style) {
+  if (style === "gallery") style = "blur";
+  if (!ExifFrame.styles.includes(style)) style = "none";
+  frameState.style = style;
+  persistFrameState();
+  syncFrameControls();
+  updateFrame();
+  scheduleFrameCards();
+  if (style !== "none" && split) compare(false);
+}
+function setTool(name) {
+  if (!["looks", "frame", "adjust"].includes(name)) name = "looks";
+  $("toolbar").dataset.active = name;
+  for (const button of document.querySelectorAll("#toolbar [data-tool]"))
+    button.setAttribute("aria-selected", String(button.dataset.tool === name));
+  $("toolLooks").hidden = name !== "looks";
+  $("toolFrame").hidden = name !== "frame";
+  $("toolAdjust").hidden = name !== "adjust";
+  if (name === "frame") scheduleFrameCards();
+}
+function updateFrame(source) {
+  cancelAnimationFrame(frameRaf);
+  frameRaf = requestAnimationFrame(() => {
+    frameRaf = 0;
+    drawFramePreview(source);
+  });
+}
+function drawFramePreview(source) {
+  const canvas = $("framePreview");
+  const style = frameState.style;
+  if (!photo || style === "none" || $("editor").hidden) {
+    canvas.hidden = true;
+    $("stage").classList.remove("framed");
+    frameBlur?.scratch.dispose();
+    frameBlur = undefined;
+    return;
+  }
+  const image = source || (stagePress && !$("before").hidden ? $("before") : $("graded"));
+  const width = image.width, height = image.height;
+  if (!width || !height) {
+    canvas.hidden = true;
+    $("stage").classList.remove("framed");
+    return;
+  }
+  const frame = ExifFrame.layout(width, height, style, photo.meta, frameOptions(current));
+  canvas.width = frame.width;
+  canvas.height = frame.height;
+  const ctx = canvas.getContext("2d");
+  const cache = style === "blur" && image === $("graded");
+  const key = `${frame.width}:${frame.height}`;
+  if (frameBlur && (style !== "blur" || (cache && frameBlur.key !== key))) {
+    frameBlur.scratch.dispose();
+    frameBlur = undefined;
+  }
+  const scratch = ExifFrame.paintBackground(ctx, width, height, style, frame,
+    { backdrop: image, scratch: cache ? frameBlur?.scratch : undefined });
+  try {
+    ctx.drawImage(image, frame.x, frame.y);
+    ExifFrame.paint(ctx, width, height, style, frame, scratch, { backdrop: image });
+    if (cache) frameBlur = { key, scratch };
+  } finally {
+    if (frameBlur?.scratch !== scratch) scratch.dispose();
+  }
+  canvas.hidden = false;
+  $("stage").classList.add("framed");
+}
+function frameCardSource() {
+  if (photo) return Offline.resized($("graded"), 160);
+  const canvas = Offline.canvas(144, 96);
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createLinearGradient(0, 0, 144, 96);
+  gradient.addColorStop(0, "#8f6f52");
+  gradient.addColorStop(.52, "#c4bd91");
+  gradient.addColorStop(1, "#324b57");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 144, 96);
+  return canvas;
+}
+function drawFrameCards() {
+  const source = frameCardSource();
+  if (!source?.width) return;
+  const scale = 160 / Math.max(source.width, source.height);
+  const width = Math.max(1, Math.round(source.width * scale));
+  const height = Math.max(1, Math.round(source.height * scale));
+  for (const card of document.querySelectorAll("#frameCards [data-frame]")) {
+    const style = card.dataset.frame;
+    const frame = ExifFrame.layout(width, height, style, photo?.meta || {}, frameOptions(current));
+    const canvas = card.querySelector("canvas");
+    canvas.width = frame.width;
+    canvas.height = frame.height;
+    const ctx = canvas.getContext("2d");
+    const scratch = ExifFrame.paintBackground(ctx, width, height, style, frame, { backdrop: source });
+    try {
+      ctx.drawImage(source, frame.x, frame.y, width, height);
+      ExifFrame.paint(ctx, width, height, style, frame, scratch, { backdrop: source });
+      canvas.dataset.ready = "1";
+    } finally {
+      scratch?.dispose();
+    }
+  }
+  source.width = source.height = 1;
+}
+function scheduleFrameCards() {
+  clearTimeout(frameCardsTimer);
+  if (!$("toolFrame").hidden) frameCardsTimer = setTimeout(drawFrameCards, 250);
+}
+function outOpened() {
+  $("saveOriginal").disabled = !photo;
+  $("originalHint").textContent = photo ? photo.name + (photo.raw ? " · 保存内嵌 JPEG" : " · 原尺寸") : "在滤镜页选一张照片。";
+  if (!photo) {
+    $("exifDetails").replaceChildren(el("div", "选一张照片后读取 EXIF。"));
+    return;
+  }
   const m = photo.meta, fields = [
     ["总拍摄次数", m.totalShutterCount], ["机械快门次数", m.mechanicalShutterCount],
     ["相机", m.model || m.make], ["镜头", m.lensModel],
@@ -376,56 +658,96 @@ function updateFrame() {
   const details = fields.filter(([, value]) => value != null && value !== "")
     .flatMap(([label, value]) => [el("dt", label), el("dd", value)]);
   $("exifDetails").replaceChildren(...(details.length ? details : [el("div", "此照片没有可用的 EXIF 信息。")]));
-  const style = $("frameStyle").value, canvas = $("framePreview");
-  $("frameFilterGroup").hidden = style !== "film";
-  canvas.hidden = !$("frameLive").checked;
-  if (canvas.hidden) return;
-  const image = $("graded"), width = image.width, height = image.height;
-  const frame = ExifFrame.layout(width, height, style, m, frameOptions(current));
-  canvas.width = frame.width;
-  canvas.height = frame.height;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(image, frame.x, frame.y);
-  ExifFrame.paint(ctx, width, height, style, frame);
+}
+
+function showLookToast(name) {
+  const node = $("lookToast");
+  clearTimeout(lookToastTimer);
+  node.textContent = name;
+  node.hidden = false;
+  node.classList.add("show");
+  lookToastTimer = setTimeout(() => {
+    node.classList.remove("show");
+    lookToastTimer = setTimeout(() => (node.hidden = true), 190);
+  }, 900);
+}
+function selectSiblingLook(direction) {
+  const nodes = [...document.querySelectorAll("#looks button.look")].filter((node) => !node.hidden);
+  if (!nodes.length) return;
+  const id = current?.id || "original";
+  const index = Math.max(0, nodes.findIndex((node) => node.dataset.id === id));
+  const next = nodes[Math.max(0, Math.min(nodes.length - 1, index + direction))];
+  if (!next || next.dataset.id === id) return;
+  next.onclick?.();
+  showLookToast(next._lookRow?.name || "原图");
 }
 
 async function savePhoto(style = "") {
   if (!photo) return;
-  $("save").disabled = $("saveFrame").disabled = true;
+  if (style === "gallery") style = "blur";
+  if (style && !ExifFrame.styles.includes(style)) style = "";
+  $("save").disabled = true;
   try {
     const p = photo, selected = current,
       r = recipe(selected, true),
       options = frameOptions(selected),
       bitmap = await createImageBitmap(p.bitmap);
+    let out;
     try {
       const table = selected?.z30 ? null : await Offline.compile(r, catalog);
-      const frame = ExifFrame.layout(bitmap.width, bitmap.height, style, p.meta, options);
-      const out = Offline.canvas(frame.width, frame.height);
-      const ctx = out.getContext("2d", { willReadFrequently: true });
-      // Limit temporary memory to a strip, with one neighbouring row for sharpening.
-      for (let y = 0; y < bitmap.height; y += 256) {
-        const h = Math.min(256, bitmap.height - y),
-          top = Math.max(0, y - 1),
-          end = Math.min(bitmap.height, y + h + 1);
-        const strip = Offline.canvas(bitmap.width, end - top),
-          sc = strip.getContext("2d");
-        sc.drawImage(bitmap, 0, top, bitmap.width, end - top, 0, 0, bitmap.width, end - top);
-        const original = sc.getImageData(0, 0, bitmap.width, end - top);
-        const pixels = selected?.z30 ? Z30Curve.render(original, selected.z30, r.strength / 100, r.brightness, r.warmth)
-          : Offline.render(original, table, Offline.sharp(r));
-        ctx.putImageData(pixels, frame.x, top + frame.y, 0, y - top, bitmap.width, h);
-        strip.width = strip.height = 1;
+      const sourceW = bitmap.width, sourceH = bitmap.height;
+      let frame = ExifFrame.layout(sourceW, sourceH, style, p.meta, options);
+      const pixelsOut = frame.width * frame.height;
+      const scale = Math.min(1, Math.sqrt(MAX_PIXELS / pixelsOut));
+      let imageW = Math.max(1, Math.floor(sourceW * scale));
+      let imageH = Math.max(1, Math.floor(sourceH * scale));
+      if (scale < 1) {
+        frame = ExifFrame.layout(imageW, imageH, style, p.meta, options);
+        while (frame.width * frame.height > MAX_PIXELS) {
+          if (imageW >= imageH) imageW--; else imageH--;
+          frame = ExifFrame.layout(imageW, imageH, style, p.meta, options);
+        }
       }
-      ExifFrame.paint(ctx, bitmap.width, bitmap.height, style, frame);
+      out = Offline.canvas(frame.width, frame.height);
+      const ctx = out.getContext("2d", { willReadFrequently: true });
+      const scratch = ExifFrame.paintBackground(ctx, imageW, imageH, style, frame, { backdrop: $("graded") });
+      try {
+        // Limit temporary memory to a strip, with one neighbouring row for sharpening.
+        for (let y = 0; y < sourceH; y += 256) {
+          const h = Math.min(256, sourceH - y),
+            top = Math.max(0, y - 1),
+            end = Math.min(sourceH, y + h + 1);
+          const strip = Offline.canvas(sourceW, end - top),
+            sc = strip.getContext("2d");
+          sc.drawImage(bitmap, 0, top, sourceW, end - top, 0, 0, sourceW, end - top);
+          const original = sc.getImageData(0, 0, sourceW, end - top);
+          const pixels = selected?.z30 ? Z30Curve.render(original, selected.z30, r.strength / 100, r.brightness, r.warmth)
+            : Offline.render(original, table, Offline.sharp(r));
+          if (scale === 1) ctx.putImageData(pixels, frame.x, frame.y + top, 0, y - top, sourceW, h);
+          else {
+            const startY = Math.round(y * imageH / sourceH);
+            const endY = Math.round((y + h) * imageH / sourceH);
+            if (endY > startY) {
+              sc.putImageData(pixels, 0, 0);
+              ctx.drawImage(strip, 0, y - top, sourceW, h, frame.x, frame.y + startY, imageW, endY - startY);
+            }
+          }
+          strip.width = strip.height = 1;
+        }
+        ExifFrame.paint(ctx, imageW, imageH, style, frame, scratch, { backdrop: $("graded") });
+      } finally {
+        scratch?.dispose();
+      }
       const blob = await new Promise((resolve) => out.toBlob(resolve, "image/jpeg", 0.96));
       if (!blob) throw Error("手机内存不足，无法导出原尺寸照片");
       await saveBlob(blob, p.name.replace(/\.[^.]+$/, "") + (style ? "-PicTune-EXIF.jpg" : "-PicTune.jpg"));
       toast("已保存 " + out.width + " × " + out.height + " 高清图");
     } finally {
+      if (out) out.width = out.height = 1;
       bitmap.close();
     }
   } finally {
-    $("save").disabled = $("saveFrame").disabled = false;
+    $("save").disabled = false;
   }
 }
 async function savePC(row, editing) {
@@ -910,20 +1232,46 @@ document.querySelectorAll("[data-sample]").forEach(
       await openPhoto(await (await response("samples/" + name)).blob(), name);
     })),
 );
-$("split").onclick = () => compare(!split);
+$("split").onclick = () => {
+  if (!split && frameState.style !== "none") {
+    toast("带相框时不支持分屏");
+    return;
+  }
+  compare(!split);
+};
 $("stage").oncontextmenu = (e) => e.preventDefault();
 $("stage").onpointerdown = (e) => {
   e.currentTarget.setPointerCapture(e.pointerId);
+  stagePress = { x: e.clientX, y: e.clientY, time: performance.now() };
   if (split) moveDivider(e);
-  else $("before").hidden = false;
+  else {
+    $("before").hidden = false;
+    if (frameState.style !== "none") updateFrame($("before"));
+  }
 };
 $("stage").onpointermove = (e) => {
-  if (split && e.currentTarget.hasPointerCapture(e.pointerId)) moveDivider(e);
+  if (split && e.currentTarget.hasPointerCapture(e.pointerId)) {
+    moveDivider(e);
+    return;
+  }
+  if (!stagePress || frameState.style !== "none" || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+  const dx = e.clientX - stagePress.x, dy = e.clientY - stagePress.y;
+  if (Math.abs(dx) > 10 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+    $("before").hidden = true;
+  }
 };
-$("stage").onlostpointercapture = () => compare(split);
-$("fineButton").onclick = () => {
-  $("fine").hidden = !$("fine").hidden;
-  $("fineButton").setAttribute("aria-expanded", String(!$("fine").hidden));
+$("stage").onpointerup = (e) => {
+  if (!stagePress) return;
+  const dx = e.clientX - stagePress.x, dy = e.clientY - stagePress.y;
+  const duration = performance.now() - stagePress.time;
+  const swipe = Math.abs(dx) > 56 && Math.abs(dy) < 48 && duration < 450;
+  if (swipe && !split && frameState.style === "none") selectSiblingLook(dx < 0 ? 1 : -1);
+  stagePress = null;
+};
+$("stage").onlostpointercapture = () => {
+  stagePress = null;
+  compare(split);
+  if (!split) updateFrame();
 };
 let frame;
 for (const key of ["strength", "brightness", "warmth"])
@@ -932,10 +1280,26 @@ for (const key of ["strength", "brightness", "warmth"])
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(task(render));
   };
-$("save").onclick = task(() => savePhoto());
-$("saveFrame").onclick = task(() => savePhoto($("frameStyle").value));
-for (const key of ["frameStyle", "frameLive", "frameDate", "frameFilter"]) $(key).onchange = updateFrame;
-$("export").onclick = task(() => savePC(current, true));
+$("save").onclick = task(() => savePhoto(frameState.style === "none" ? "" : frameState.style));
+for (const key of ["frameDate", "frameFilter", "frameLcd"]) $(key).onchange = () => {
+  frameState.date = $("frameDate").checked;
+  frameState.filter = $("frameFilter").checked;
+  frameState.lcd = $("frameLcd").checked;
+  persistFrameState();
+  updateFrame();
+  scheduleFrameCards();
+};
+$("frameTitle").oninput = () => {
+  updateFrame();
+  scheduleFrameCards();
+};
+$("frameStyle").onchange = () => setFrameStyle($("frameStyle").value);
+document.querySelectorAll("#frameCards [data-frame]").forEach((card) => {
+  card.onclick = () => setFrameStyle(card.dataset.frame);
+});
+document.querySelectorAll("#toolbar [data-tool]").forEach((button) => {
+  button.onclick = () => setTool(button.dataset.tool);
+});
 $("search").oninput = drawLibrary;
 $("z30Search").oninput = drawStrip;
 $("import").onclick = () => $("recipeFiles").click();
@@ -970,6 +1334,9 @@ $("ptpDisconnect").onclick = task(disconnectPtp);
 $("ptpRefresh").onclick = task(() => refreshPtp());
 $("ptpMore").onclick = task(() => refreshPtp(ptpOffset));
 document.addEventListener("DOMContentLoaded", () => {
+  setTool("looks");
+  syncFrameControls();
+  drawFrameCards();
   if (location.hash === "#sync") tab("sync");
   task(init)();
 });

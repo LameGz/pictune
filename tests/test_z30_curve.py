@@ -204,12 +204,12 @@ def test_ptpip_guard_backup_restore_and_readback(camera, tmp_path):
         client.disconnect()
 
 
-def test_edge_mobile_z30_offline_and_mock_usb():
-    mock = """
+Z30_USB_MOCK = """
 () => {
   const slots = Array.from({length: 9}, (_, i) => ({slot: i + 1, state: 'empty', length: 0, name: ''}));
   slots[0] = {slot: 1, state: 'params', length: 36, name: 'Classic'};
-  slots[8] = {slot: 9, state: 'curve', length: 614, name: 'Existing'};
+  slots[8] = {slot: 9, state: 'curve', length: 614, name: 'Existing',
+    payloadBase64: btoa('E'.repeat(614))};
   const calls = window.z30MockCalls = [];
   const backups = [];
   window.Capacitor = {isNativePlatform: () => true, Plugins: {NikonPtpUsb: {
@@ -220,7 +220,8 @@ def test_edge_mobile_z30_offline_and_mock_usb():
     writeSlot: async (args) => {
       calls.push(structuredClone(args));
       const current = slots[args.slot - 1];
-      if (current.state !== 'empty' && !args.force) return {ok: false, slotOccupied: current};
+      if (current.state !== 'empty' && (!args.force || args.expectedBase64 !== current.payloadBase64))
+        return {ok: false, slotOccupied: current};
       const received = atob(args.payloadBase64);
       if (received.length !== 614 || received.charCodeAt(0) !== 2) throw Error('bad payload');
       backups.push({...current, backupFile: 'backup_C9_001.bin'});
@@ -232,6 +233,10 @@ def test_edge_mobile_z30_offline_and_mock_usb():
   }}};
 }
 """
+
+
+@pytest.mark.parametrize("scenario", ["overwrite", "one-tap", "preset"])
+def test_edge_mobile_z30_offline_and_mock_usb(scenario):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -247,7 +252,7 @@ def test_edge_mobile_z30_offline_and_mock_usb():
             with sync_playwright() as pw, pw.chromium.launch(channel="msedge" if sys.platform == "win32" else None) as browser:
                 with browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True,
                                          accept_downloads=True) as ctx:
-                    ctx.add_init_script("(%s)()" % mock)
+                    ctx.add_init_script(f"({Z30_USB_MOCK})()")
                     page = ctx.new_page()
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -257,6 +262,35 @@ def test_edge_mobile_z30_offline_and_mock_usb():
                     ctx.set_offline(True)
                     page.reload()
                     page.wait_for_selector('body[data-ready="true"]', state="attached")
+                    if scenario != "overwrite":
+                        page.locator("#photoFile").set_input_files(STREET)
+                        expect(page.locator("#graded")).to_have_attribute("data-filter", "original")
+                        page.locator("#pills").get_by_text("Z30 机身 (121)", exact=True).click()
+                        expect(page.locator("#looks button")).to_have_count(121)
+                        preset = page.locator("#looks button").first
+                        preset_id = preset.get_attribute("data-id")
+                        preset.click()
+                        expect(page.locator("#graded")).to_have_attribute("data-filter", preset_id)
+                        page.locator("#z30Open").click()
+                        expect(page.locator("#z30Note")).to_be_hidden()
+                        if scenario == "preset":
+                            page.locator("#z30Advanced > summary").click()
+                            with page.expect_download() as pending:
+                                page.locator("#z30SaveBin").click()
+                            payload = next(row["payload"] for row in preset_pack()["presets"] if "z30-" + row["id"] == preset_id)
+                            assert pending.value.path().read_bytes() == base64.b64decode(payload)
+                            assert page.evaluate("z30MockCalls") == []
+                        else:
+                            tile = page.locator('#z30SlotGrid [data-slot="8"][data-state="unread"]')
+                            tile.click()
+                            page.locator("#z30Write").click()
+                            expect(page.locator("#z30Status")).to_have_text("C8 写入成功 · 读回校验一致")
+                            expect(page.locator("#z30Confirm")).to_be_hidden()
+                            permission, write = page.evaluate("z30MockCalls")
+                            assert permission == "permission"
+                            assert (write["slot"], write["force"]) == (8, False)
+                        assert not errors, errors
+                        return
                     nef = b"synthetic RAW" + photo_bytes(40, 20) + STREET.read_bytes()
                     fits = page.evaluate("""async () => {
                       const results = [];
@@ -288,9 +322,10 @@ def test_edge_mobile_z30_offline_and_mock_usb():
                     page.locator("#pills").get_by_text("全部", exact=True).click()
                     page.locator('#looks [data-id="kodak-portra-400"]').click()
                     expect(page.locator("#graded")).to_have_attribute("data-filter", "kodak-portra-400")
-                    page.locator('[data-tab="out"]').click()
-                    page.locator("#z30FitFilter").click()
+                    page.locator("#z30Open").click()
+                    expect(page.locator("#z30Note")).to_contain_text("机身仅保存影调曲线")
                     expect(page.locator("#z30Metrics")).to_contain_text("ΔE₀₀")
+                    page.locator("#z30Advanced > summary").click()
                     with page.expect_download() as pending:
                         page.locator("#z30SaveRecipe").click()
                     assert decode_payload(pending.value.path().read_bytes())["monotone"]
@@ -306,23 +341,27 @@ def test_edge_mobile_z30_offline_and_mock_usb():
                     with page.expect_download() as pending:
                         page.locator("#z30SaveBin").click()
                     assert decode_payload(pending.value.path().read_bytes())["monotone"]
+                    page.locator('#z30SlotGrid [data-slot="9"]').click()
                     page.locator("#z30Read").click()
                     expect(page.locator("#z30Status")).to_contain_text("已读取 9")
+                    expect(page.locator('#z30SlotGrid [data-slot="9"][data-state="curve"][aria-checked="true"]')).to_have_count(1)
+                    expect(page.locator('#z30SlotGrid [data-slot="8"][data-state="empty"]')).to_have_count(1)
                     expect(page.locator("#z30Slot")).to_have_value("9")
                     expect(page.locator('#z30Slot option[value="1"]')).to_contain_text("36B 仅参数")
                     expect(page.locator('#z30Slot option[value="8"]')).to_contain_text("空")
                     expect(page.locator('#z30Slot option[value="9"]')).to_contain_text("614B 曲线")
-                    page.once("dialog", lambda dialog: dialog.dismiss())
                     page.locator("#z30Write").click()
+                    page.locator("#z30ConfirmNo").click()
                     expect(page.locator("#z30Status")).to_contain_text("已取消覆盖 C9")
                     assert [c["force"] for c in page.evaluate("z30MockCalls.slice(1)")] == [False]
-                    page.once("dialog", lambda dialog: dialog.accept())
                     page.locator("#z30Write").click()
-                    expect(page.locator("#z30Status")).to_contain_text("C9 写入成功 · 614 字节读回一致")
+                    page.locator("#z30ConfirmYes").click()
+                    expect(page.locator("#z30Status")).to_have_text("C9 写入成功 · 读回校验一致")
                     commands = page.evaluate("z30MockCalls")
                     assert commands[0] == "permission"
                     assert [c["force"] for c in commands[1:]] == [False, False, True]
                     assert commands[-1]["slot"] == 9
+                    assert commands[-1]["expectedBase64"] == b64(b"E" * 614)
                     assert not errors, errors
         finally:
             server.should_exit = True

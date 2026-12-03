@@ -157,6 +157,8 @@ def test_pocket_offline_edit_and_export(page):
     source_photo = ROOT / "server/static/mobile/samples/street.jpg"
     page.locator("#photoFile").set_input_files(source_photo)
     page.wait_for_selector('#graded[data-filter="original"]')
+    page.wait_for_function("document.querySelectorAll('#looks .thumb[data-ready]').length >= 6", timeout=3000)
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
     original = pixels(page)
     page.locator('[data-tab="library"]').click()
@@ -200,6 +202,8 @@ def test_pocket_offline_edit_and_export(page):
     with Image.open(io.BytesIO(data)) as out, Image.open(source_photo) as source:
         assert name.endswith(".jpg") and out.size == source.size
         assert difference(np.asarray(out.convert("RGB")),np.asarray(source.convert("RGB")))<3
+    page.locator("#z30Open").click()
+    page.locator("#z30Advanced > summary").click()
     name,data = download(page,"#export")
     assert name=="PICCON01.NP3" and parse_nikon_pc(data).version=="0300"
 
