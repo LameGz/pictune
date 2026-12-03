@@ -28,7 +28,7 @@
 |---|---|---|
 | **📱 PicTune Pocket（极简手机 APK）** | 仅 **~8 MB**、**100% 离线可用**。选图 → 刷 **65 套尼康云创 / 理光 GR / 真胶片滤镜**（中位 **8 ms** 切换）→ 长按看原图 → 调浓淡 → 原尺寸高清直存系统相册。 | 外拍随手出片、断网离线修图、小红书/朋友圈极速发图 |
 | **📶 Z30 无线直连 + 多通道同步** | 净室实现 **ISO 15740 PTP/IP** 安卓原生直连（强制绑定 Wi-Fi 网卡 + 8 秒保活 + 电量读取 + **边拍边传**）；同步整合 **USB-C 读卡器** 与 **修复版 Windows USB 同步**（按 EXIF 日期归档、逐字节去重、NEF+JPG 配对）。 | 无电脑无线拉图、USB-C 读卡器导卡、回家插线增量归档 |
-| **🎞️ 自建尼康云创（`.NP3` 双向引擎）** | 手机/网页端直接解析并套用 **`.NP3 (0310 灵活颜色 / 0300 经典)`** 与 **`.NCP`**，支持单文件与 `.zip` 离线导入；全部 65 套滤镜均支持一键拟合导出为 **Z30 机内兼容 `0300` 格式 `PICCON01.NP3`**。 | 让 Z30 玩上全套尼康云创风格，并拷卡写入相机直出 |
+| **🎞️ 尼康优化校准** | Android 可通过 USB-C OTG 写入 Z30 的 C1–C9。支持 121 套机身预设、由当前滤镜或参考照片生成的 256 点曲线，以及兼容 SD 卡导入的 `PICCON01.NP3`。 | 机身直出影调、离线预览与配方分享 |
 | **🖥️ 桌面专业工作台（可选增强）** | 回家连上 Windows 后端即可解锁：**16-bit 相机 RAW 显影（`rawpy` -2 EV 高光预留）**、**HuiZeng AI 一键变好看**、**参考图一键抄色**、**一句话 AI 修图（OpenAI 兼容 / Ollama）**、**5 套创意设计海报**与 **S0–S6 商业同轴光影质检**。 | RAW 精修、16-bit 无损 TIFF 交付、商业级暗调后期 |
 
 ---
@@ -39,7 +39,7 @@
 
 1. 打开本仓库的 [GitHub Actions · Build PicTune Pocket APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)，点击最近一次绿色成功的构建记录。
 2. 在页面底部 **Artifacts** 下载 `PicTune-Pocket-Android`，解压得到 `PicTune-Pocket-Android.apk` 并安装到安卓手机。
-3. 打开即进入极简三栏界面（**滤镜** / **云创库** / **同步**），**无需电脑、无需联网**即可立刻使用全部 65 套滤镜、离线导入 `.NP3`/`.cube`/`.zip`、并导出高清图到 `Pictures/PicTune/`。
+3. 底部是 **滤镜 / 同步 / 导出**，顶部的「云创库」可搜索、收藏和离线导入 `.NP3`、`.cube`、`.zip`。离线可用 65 套手机滤镜和 121 套 Z30 机身影调预设。选取 NEF 时，编辑器打开文件内最大的有效嵌入 JPEG。
 
 > 如需本地自行编译 APK、配置 GitHub Pages 静态部署或 PWA 安装到主屏，请看 [android_shell/README.md](android_shell/README.md)。
 
@@ -116,7 +116,13 @@ python -m http.server 8890 --directory dist_mobile
 | **伊尔福黑白 33³** | 7 | `HP5 Plus 400`、`FP4 Plus 125`、`Delta 100/400/3200`、`Pan F 50`、`XP2 Super 400` | [GlassMeter](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)（CC BY 4.0） |
 
 ### 导出给尼康 Z30 机内直出
-在手机或网页点击 **「导出 Z30 .NP3」** 生成 `PICCON01.NP3`（标准 `0300` 格式），拷入相机 SD 卡 `NIKON/CUSTOMPC/` 目录，在 Z30 菜单进入 **「拍摄菜单 → 管理优化校准 → 载入/保存 → 从存储卡复制到照相机」** 即可机内直出使用。
+在「导出」可以保存原尺寸 JPG，并用「直写 Z30 机身槽位」选择内置机身预设、拟合当前滤镜或离线拟合参考照片。当前滤镜拟合会显示 ΔE₀₀、亮度、RGB 和 Lab 的均值与 P95。单条 1D 曲线只能近似影调，分色相与分离色调保留在手机端。照片拟合基于亮度分位数，可使用 JPG、PNG、WebP、受设备解码支持的 HEIC 或 NEF 内嵌 JPEG。
+
+Android 上用 USB-C 数据线连接 Z30，授权后读取 C1–C9。默认选中 C9。写入前会先读取和保留原槽位的二进制备份，占用槽位需要确认。成功以读回 614 字节完全一致为准。36 字节仅参数备份由应用保留，机身完整曲线写入接口只能恢复 614 字节备份。Wi-Fi 直写属于实验功能。上游验证使用 Z30 C 1.20，PicTune 的 USB-C 和 Wi-Fi 写入仍待真机核验。 [Android 使用说明](android_shell/README.md)
+
+网页和 APK 均可导出 614 字节的 `.z30` 或 `.bin`。`PICCON01.NP3` 仍可复制到 SD 卡的 `NIKON/CUSTOMPC/`，再从 Z30 的「管理优化校准」载入。Z30 通过 SD 卡导入时只保留基础参数，曲线会被丢弃。
+
+FastAPI 提供 `GET /api/z30/presets`，以及 multipart 表单接口 `POST /api/z30/fit-filter` 和 `POST /api/z30/fit-photo`。滤镜接口接受 `filter_id` 或 `curve` 文件，参考图接口接受 `image`，两者均返回曲线数据和 Base64 载荷。
 
 ---
 
@@ -231,5 +237,6 @@ python -m retouch_pipeline batch "输入目录" -o runs/batch
 - **核心工程与算法**：本仓库自研代码、净室 ISO 15740 PTP/IP 实现、暗房/MKL 迁移与 `.NP3` 编解码器均为开源实现；设计参考了 `LUMEN RAW`（MIT）、`LightCraft`（MIT/Apache-2.0）、`ssssota/nikon-flexible-color-picture-control`（MIT）、`b-z/Nikon-Recipes-to-LR-Profiles`（MIT）与 `darktable`。
 - **GlassMeter 30 卷胶片 LUT（`retouch_pipeline/assets/film_pack/` & `film_luts/`）**：署名 **TrondW / GlassMeter**，采用 **CC BY 4.0**，详见 [ATTRIBUTION.md](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)。
 - **理光 GR 原生 `.NP3`（`retouch_pipeline/assets/nikon_gr_pack/`）**：源自 **yunmin311/nikon-np3-recipes**，保留署名说明，详见 [ATTRIBUTION.md](retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md)。
+- **Z30 机身影调预设与 USB 协议实现**源自 MIT 许可的 **haotiandi1011-lgtm/1dlut-z30-filters**，并保留 **laoziocean-code/z-cloud-ai** 的 MIT 许可和 **nikonpc.com** 社区 NCP 数据来源。 [Z30 署名与许可证](retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
 - **尼康云创 32 套 `.NP3`（`retouch_pipeline/assets/nikon_cloud_pack/`）**：整理自 **Timor88/NikonNP3** 社区合集，仅作个人学习与离线体验，详见 [NOTICE.md](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)。
 - **可选研究权重（不随仓分发）**：`HuiZeng/Image-Adaptive-3DLUT` 代码遵循 [Apache-2.0](retouch_pipeline/assets/Image-Adaptive-3DLUT-LICENSE.txt)，其 FiveK 预训练权重由 `scripts/download_ai_lut.py` 按需下载至 `.gitignore` 忽略的 `models/` 目录；OpenCV Zoo YuNet 人脸模型遵循 [MIT](retouch_pipeline/YuNet-LICENSE.txt)。

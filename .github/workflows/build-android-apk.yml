@@ -7,6 +7,7 @@ on:
       - 'server/static/mobile/**'
       - 'server/static/np3_browser.js'
       - 'server/static/offline_engine.js'
+      - 'server/static/z30_curve.js'
       - 'server/static/icon*'
       - 'retouch_pipeline/assets/**'
       - 'retouch_pipeline/nikon_np3.py'
@@ -59,6 +60,11 @@ jobs:
           cat signing.txt
           rg -q '^Verified using v1 scheme .*: true$' signing.txt
           rg -q '^Verified using v2 scheme .*: true$' signing.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree PicTune-Pocket-Android.apk AndroidManifest.xml > manifest.txt
+          rg -q 'android.hardware.usb.host' manifest.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree PicTune-Pocket-Android.apk res/xml/usb_device_filter.xml > usb-filter.txt
+          rg -q 'vendor-id=.*0x4b0' usb-filter.txt
+          rg -q 'product-id=.*0x452' usb-filter.txt
           python - <<'PY'
           import json
           from pathlib import Path
@@ -68,6 +74,8 @@ jobs:
           assert package.stat().st_size <= 12_000_000
           assert len(json.loads((root / "films.json").read_bytes())) == 30
           assert len(json.loads((root / "cloud.json").read_bytes())) == 35
+          assert json.loads((root / "assets/z30_tone_pack/builtin_presets.json").read_bytes())["count"] == 121
+          assert sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) < 4_000_000
           with ZipFile(package) as apk:
               for path in root.rglob("*"):
                   if path.is_file():

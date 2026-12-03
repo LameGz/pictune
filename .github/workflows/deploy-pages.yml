@@ -7,6 +7,7 @@ on:
       - 'server/static/mobile/**'
       - 'server/static/np3_browser.js'
       - 'server/static/offline_engine.js'
+      - 'server/static/z30_curve.js'
       - 'server/static/offline_manifest.json'
       - 'server/static/icon*'
       - 'retouch_pipeline/assets/**'

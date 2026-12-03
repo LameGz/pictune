@@ -151,7 +151,7 @@ def test_pocket_routes_and_count():
 def test_pocket_offline_edit_and_export(page):
     nav = page.locator("nav button")
     assert nav.count() == 3
-    for name in ("同步","云创库","滤镜"):
+    for name in ("同步","云创库","导出","滤镜"):
         page.get_by_role("button",name=name,exact=True).click()
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     source_photo = ROOT / "server/static/mobile/samples/street.jpg"

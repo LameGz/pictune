@@ -1,6 +1,7 @@
 numpy>=2.0
 opencv-python>=4.8
 Pillow>=10
+pillow-heif>=0.22,<1.9
 scipy>=1.14
 pydantic>=2.7
 fastapi>=0.115

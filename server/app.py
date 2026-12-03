@@ -26,6 +26,7 @@ from retouch_pipeline.runner import FILES,generate_demo_image,run_pipeline
 from scripts.build_mobile_app import resources as pocket_resources
 from .studio import router as studio_router, store
 from .sync_cloud import router as sync_router
+from .z30 import router as z30_router
 
 
 @asynccontextmanager
@@ -42,6 +43,7 @@ RUNS = ROOT/"runs"
 app = FastAPI(title="光影工作台", version="3.0", lifespan=lifespan)
 app.include_router(studio_router)
 app.include_router(sync_router)
+app.include_router(z30_router)
 # Static deployments may opt into access from an explicitly trusted frontend.
 origins = [s.strip() for s in os.getenv("PICTUNE_WEB_ORIGINS", "").split(",") if s.strip()]
 if origins:

@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PhotoExport.class);
         registerPlugin(CameraFolderPicker.class);
         registerPlugin(NikonPtpWifi.class);
+        registerPlugin(NikonPtpUsb.class);
         super.onCreate(state);
     }
 }

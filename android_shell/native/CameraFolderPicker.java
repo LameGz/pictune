@@ -59,7 +59,8 @@ public class CameraFolderPicker extends Plugin {
                         while (cursor.moveToNext()) {
                             String id = cursor.getString(0), name = cursor.getString(1), mime = cursor.getString(2);
                             if (Document.MIME_TYPE_DIR.equals(mime)) { dirs.addLast(id); continue; }
-                            if (name == null || !name.toLowerCase(Locale.ROOT).matches(".*\\.(jpe?g|png|webp|avif)")) continue;
+                            if (name == null || !name.toLowerCase(Locale.ROOT)
+                                    .matches(".*\\.(jpe?g|png|webp|avif|heic|heif|nef|nrw)")) continue;
                             String uri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString();
                             JSObject item = new JSObject();
                             item.put("uri", uri); item.put("name", name); item.put("mime", mime);

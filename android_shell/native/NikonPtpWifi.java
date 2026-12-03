@@ -15,6 +15,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -43,7 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import org.json.JSONObject;
 
-/** Image-only PTP/IP initiator. Transport framing follows CIPA DC-005. */
+/** PTP/IP photo import and experimental Z30 slot I/O. */
 @CapacitorPlugin(name = "NikonPtpWifi")
 public class NikonPtpWifi extends Plugin {
     private static final String DEFAULT_HOST = "192.168.1.1";
@@ -147,9 +148,10 @@ public class NikonPtpWifi extends Plugin {
             Photo photo = camera.info(handle(call));
             if (!photo.isPhoto()) throw new IOException("请选择静态照片");
             String mode = call.getString("mode", "preview_fhd");
-            if (!mode.equals("original") && !mode.equals("preview_fhd")) throw new IOException("传输模式无效");
+            if (!mode.equals("original") && !mode.equals("preview_fhd") && !mode.equals("embedded"))
+                throw new IOException("传输模式无效");
             byte[] image = null;
-            if (mode.equals("preview_fhd") || photo.raw) {
+            if (mode.equals("preview_fhd") || photo.raw && mode.equals("original")) {
                 image = camera.optionalJpeg(NIKON_LSS, photo.handle, 3);
                 if (image == null) image = camera.optionalJpeg(NIKON_LARGE_THUMB, photo.handle);
                 if (image == null && photo.raw) image = camera.thumbnail(photo.handle, false);
@@ -159,8 +161,52 @@ public class NikonPtpWifi extends Plugin {
                 image = camera.exchange(OBJECT, photo.handle);
                 if (photo.size != 0 && photo.size != image.length) throw new IOException("相机原图传输不完整");
             }
-            return photo.json().put("dataUrl", jpegUrl(image)).put("preview", preview);
+            String dataUrl = photo.raw && mode.equals("embedded")
+                    ? "data:application/octet-stream;base64," + Base64.encodeToString(image, Base64.NO_WRAP)
+                    : jpegUrl(image);
+            return photo.json().put("dataUrl", dataUrl).put("preview", preview);
         });
+    }
+
+    private Z30Slots controls() {
+        return new Z30Slots(new File(getContext().getFilesDir(), "z30_wifi_backups"));
+    }
+
+    private Connection requireZ30() throws IOException {
+        Connection camera = requireConnection();
+        if (!camera.name.toUpperCase(Locale.ROOT).matches(".*\\bZ[ -]*30\\b.*"))
+            throw new IOException("Wi-Fi 直写仅向标识为 Nikon Z30 的连接开放");
+        return camera;
+    }
+
+    @PluginMethod public void readPictureControlSlots(PluginCall call) {
+        submit(call, () -> {
+            Connection camera = requireZ30();
+            camera.commandLock.lock();
+            try { return controls().read(camera, new JSArray()).put("experimental", true); }
+            finally { camera.commandLock.unlock(); }
+        });
+    }
+
+    @PluginMethod public void writePictureControlSlot(PluginCall call) {
+        submit(call, () -> writeControl(call, false));
+    }
+
+    @PluginMethod public void restorePictureControlBackup(PluginCall call) {
+        submit(call, () -> writeControl(call, true));
+    }
+
+    @PluginMethod public void listPictureControlBackups(PluginCall call) {
+        submit(call, () -> controls().listBackups());
+    }
+
+    private JSObject writeControl(PluginCall call, boolean restore) throws IOException {
+        Connection camera = requireZ30();
+        Z30Slots controls = controls();
+        byte[] data = restore ? controls.loadBackup(call) : Z30Slots.input(call);
+        camera.commandLock.lock();
+        try { return controls.write(camera, call, data, new JSArray()).put("experimental", true); }
+        finally { camera.commandLock.unlock(); }
     }
 
     private byte[] deviceGuid() {
@@ -290,7 +336,7 @@ public class NikonPtpWifi extends Plugin {
         }
     }
 
-    private static class PtpResponse extends IOException {
+    private static class PtpResponse extends Z30Slots.CameraError {
         private static final long serialVersionUID = 1L;
         final int code;
 
@@ -353,7 +399,7 @@ public class NikonPtpWifi extends Plugin {
         }
     }
 
-    private class Connection {
+    private class Connection implements Z30Slots.Transport {
         final String host;
         final int port;
         final Network wifi;
@@ -475,13 +521,30 @@ public class NikonPtpWifi extends Plugin {
         }
 
         byte[] exchange(int op, int... args) throws IOException {
+            return exchangeData(op, null, args);
+        }
+
+        @Override public byte[] read(int address) throws IOException {
+            return exchange(Z30Slots.GET, address, 0);
+        }
+
+        @Override public void write(int address, byte[] payload) throws IOException {
+            exchangeData(Z30Slots.SET, payload, address, 0);
+        }
+
+        byte[] exchangeData(int op, byte[] outgoing, int... args) throws IOException {
             commandLock.lock();
             try {
                 if (closed.get()) throw new IOException("相机已关闭连接");
                 int tx = transaction++;
-                ByteBuffer request = buffer(10 + args.length * 4).putInt(1).putShort((short) op).putInt(tx);
+                ByteBuffer request = buffer(10 + args.length * 4).putInt(outgoing == null ? 1 : 2)
+                        .putShort((short) op).putInt(tx);
                 for (int arg : args) request.putInt(arg);
                 send(command, REQUEST, request.array());
+                if (outgoing != null) {
+                    send(command, START_DATA, buffer(12).putInt(tx).putLong(outgoing.length).array());
+                    send(command, END_DATA, buffer(4 + outgoing.length).putInt(tx).put(outgoing).array());
+                }
                 return receiveData(op, tx);
             } catch (PtpResponse error) {
                 throw error;

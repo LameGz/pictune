@@ -464,6 +464,7 @@ const Offline = (() => {
   return {
     defaults,
     compile,
+    transform,
     render,
     sharp,
     stats,

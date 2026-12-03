@@ -119,6 +119,89 @@ a:focus-visible {
 .wide {
   width: 100%;
 }
+.section-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.section-buttons button {
+  font-size: 13px;
+  padding: 5px 8px;
+}
+.compat-note {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0 14px;
+}
+#z30Search,
+.z30-writer input[type="search"],
+.z30-writer input[type="text"] {
+  width: 100%;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.z30-writer > label,
+.z30-writer #z30Result > label,
+#z30PresetGroup label {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.z30-writer select {
+  width: 100%;
+  min-width: 0;
+}
+.z30-writer > .wifi-toggle {
+  display: flex;
+}
+.z30-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.z30-preview canvas,
+.z30-preview svg {
+  width: calc(50% - 5px);
+  max-height: 155px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  object-fit: contain;
+}
+.z30-grid {
+  fill: none;
+  stroke: var(--line);
+}
+#z30Plot {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+#z30Params label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 10px 0;
+}
+#z30Params input {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+#z30Status {
+  overflow-wrap: anywhere;
+  min-height: 1.4em;
+}
+.z30-backup {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
 .hero {
   isolation: isolate;
   position: relative;

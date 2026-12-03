@@ -6,23 +6,35 @@
 
 ## 离线套色与导出
 
-- 「滤镜」可从相册选图，或用风光、人像、街景样片试玩。65 套内置滤镜包含 32 套尼康云创 NP3、3 套理光 GR 风格 NP3 和 30 卷 GlassMeter 33³ sRGB LUT。按富士、柯达、CineStill、理光 GR 或黑白分类筛选。长按预览可看原图，也可打开分屏并拖动分界线。浓淡可调 0–100%，明暗、冷暖在「微调」内。
+- 「滤镜」保留原有 65 套内置滤镜，并新增独立的「Z30 机身 (121)」分类，可搜索并在自己的照片上预览。打开 NEF 时，编辑器使用最大的有效嵌入 JPEG。 [Z30 预设 MIT 许可和上游署名](../retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
 - 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
 - Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。
-- 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。0310 灵活色彩和胶片色表会拟合为 Z30 兼容的 0300 曲线、饱和度与色相，手机渲染与机内显影可能有差异。
+- 「导出」中的「保存原图 JPG」保存未经滤镜处理的图像。已有 JPEG 原字节保存，NEF 保存其 JPEG 预览。滤镜页的「存高清图」会应用当前滤镜。
+- 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。这个路径只保留基础参数，Z30 会丢弃曲线。
+
+## USB-C OTG 写入 Z30 机身曲线
+
+1. 唤醒 Z30，用 USB-C 数据线直连支持 OTG 的 Android 手机。打开「导出」，点「连接 USB-C 读取槽位」，然后在系统提示中允许访问。
+2. 选用当前滤镜拟合、121 套机身预设之一，或从参考照片离线拟合 256 点影调。参考照片可用 JPG、PNG、WebP、NEF 内嵌 JPEG，或 Android 9 及以上且设备解码器支持的 HEIC。可预览和编辑名称、锐化、清晰度与饱和度，也可单独导出 614 字节的 `.z30` 或 `.bin`。
+3. 默认目标是 C9。确认目标后点击「写入并逐字节校验」。占用槽位需要再次确认。应用先把原载荷写入私有目录 `files/z30_backups/`，再写入相机，最后核对读回的全部 614 字节。
+4. 可以从「槽位备份与恢复」把完整载荷恢复到所选槽位。36 字节仅参数槽位和空槽只保留原始备份；Z30 曲线写入接口需要 614 字节。
+
+Z30 C 1.20 的 USB 写入由上游在真机验证。PicTune 的 USB-C OTG 和 Wi-Fi 写入目前仍需现场真机核验。Windows 相机同步继续使用原有 MTP 路径。
 
 ## Z30 Wi-Fi 直连
 
 1. 在 Z30 里打开「连接至智能设备 → Wi-Fi 连接 → 建立 Wi-Fi 连接」。按相机屏幕显示的 SSID 和密码，在安卓系统 Wi-Fi 设置里加入热点。若手机提示热点无互联网，可选择保持连接。 [尼康 Z30 智能设备说明](https://onlinemanual.nikonimglib.com/z30/en/10-03.html)
 2. 在 PicTune Pocket 打开「同步」，点「连接 Z30 相机」。默认相机地址为 `192.168.1.1:15740`，不同网段或接路由器时可在「相机 IP 与端口」输入实际地址。
-3. 选拍摄日期后点缩略图打开滤镜台。默认优先取 FullHD JPEG 预览，依相机固件支持情况退回大缩略图或 JPG 原图。NEF 使用相机返回的 JPEG 预览。想编辑完整 JPG 时，将「打开方式」切到「JPG 原图」。套色后点「存高清图」即可保存到相册。
+3. 选拍摄日期后点缩略图打开滤镜台。默认优先取 FullHD JPEG 预览，依相机固件支持情况退回大缩略图或 JPG 原图。选择「NEF 内嵌 JPEG」会拉取 RAW 再提取其嵌入预览。想编辑完整 JPG 时，可切到「JPG 原图」。
 4. 打开「边拍边传」，收到相机的新照片事件时会自动进入滤镜页。完成后点「断开」。相机无线模式或固件如果限制相机事件，可用「刷新照片」手动更新。
 
 Windows 电脑可连相机热点或与相机接入同一 Wi-Fi，再运行 PicTune 服务并在浏览器访问 `http://127.0.0.1:8891/mobile/#sync`。相机若使用「连接至电脑」模式，首次配对请按尼康手册操作，电脑的 PicTune 服务需要能访问相机的 PTP/IP 端口。 [尼康 Z30 电脑连接说明](https://onlinemanual.nikonimglib.com/z30/en/10-02.html)
 
+Wi-Fi 已连接时，「导出」可以启用「尝试 Wi-Fi 直写（实验性）」。覆盖确认、备份及读回一致性要求与 USB 相同。相机无线模式可能限制槽位指令，完整曲线优先使用 USB-C OTG。
+
 ## 读卡器和电脑同步
 
-安卓连接 USB-C 读卡器，在「同步」选择系统文件选择器中的 SD 卡 DCIM 目录，点缩略图即可调色。网页可多选照片。建议 Z30 拍摄 RAW + JPEG，外出用 JPEG，NEF 可通过电脑拉取高清预览。
+安卓连接 USB-C 读卡器，在「同步」选择系统文件选择器中的 SD 卡 DCIM 目录，点照片即可调色。网页可多选照片。读卡器和本机选图均接受 JPEG 和 NEF。
 
 电脑接上 Z30 并启动现有 PicTune 服务。示例端口 8891。APK 使用的前端源是 `https://localhost`。对于 HTTPS 静态站，把其源也加入 `PICTUNE_WEB_ORIGINS`（用逗号分隔）。
 

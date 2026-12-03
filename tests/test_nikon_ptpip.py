@@ -71,6 +71,8 @@ class Camera:
         self.errors = []
         self.ops = []
         self.disabled = set()
+        self.slots = {i: bytes(36) for i in range(0xc9, 0xd2)}
+        self.corrupt_slot_readback = False
         self.reject_init = False
         self.corrupt_object_transaction = False
         self.pings = []
@@ -148,7 +150,7 @@ class Camera:
             kind, body = recv_frame(read)
             assert kind == 6
             phase, op, tx = struct.unpack_from("<IHI", body)
-            assert phase == 1 and tx == expected_tx
+            assert phase == (2 if op == 0x90CD else 1) and tx == expected_tx
             args = struct.unpack("<" + "I" * ((len(body) - 10) // 4), body[10:])
             self.ops.append((op, args))
             expected_tx += 1
@@ -169,6 +171,16 @@ class Camera:
                 assert args[0] == 0xffffffff and args[2] == 0
                 handles = [h for h, row in self.objects.copy().items() if args[1] in (0, row[0])]
                 data = struct.pack("<" + "I" * (1 + len(handles)), len(handles), *handles)
+            elif op in (0x90CC, 0x90CD):
+                assert len(args) == 2 and args[1] == 0 and args[0] in self.slots
+                if op == 0x90CC:
+                    data = self.slots[args[0]]
+                else:
+                    assert recv_frame(read) == (9, struct.pack("<IQ", tx, 614))
+                    kind, transfer = recv_frame(read)
+                    assert kind == 12 and len(transfer) == 618 and transfer[:4] == struct.pack("<I", tx)
+                    data_in = transfer[4:]
+                    self.slots[args[0]] = data_in[:-1] + bytes([data_in[-1] ^ 1]) if self.corrupt_slot_readback else data_in
             elif args[0] not in self.objects:
                 code = 0x2009
             elif op == 0x1008:

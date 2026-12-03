@@ -3,22 +3,55 @@ package com.pictune.studio;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 
 @CapacitorPlugin(name = "PhotoExport")
 public class PhotoExport extends Plugin {
+    @PluginMethod public void decodeHeic(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 28) {
+            call.reject("HEIC 解码需要 Android 9 或更高版本");
+            return;
+        }
+        try {
+            byte[] data = Base64.decode(call.getString("data", ""), Base64.DEFAULT);
+            int edge = Math.max(0, call.getInt("maxEdge", 192));
+            ImageDecoder.Source source = ImageDecoder.createSource(ByteBuffer.wrap(data));
+            Bitmap bitmap = ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
+                float scale = edge > 0 ? Math.min(1f, (float) edge /
+                        Math.max(info.getSize().getWidth(), info.getSize().getHeight())) : 1f;
+                decoder.setTargetSize(Math.max(1, Math.round(info.getSize().getWidth() * scale)),
+                        Math.max(1, Math.round(info.getSize().getHeight() * scale)));
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            });
+            try {
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 96, output)) throw new IOException("HEIC 转换失败");
+                call.resolve(new JSObject().put("data", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)));
+            } finally {
+                bitmap.recycle();
+            }
+        } catch (IOException | RuntimeException error) {
+            call.reject("此设备无法解码该 HEIC 文件", error);
+        }
+    }
+
     @PluginMethod public void save(PluginCall call) {
         String mime = call.getString("mime", "application/octet-stream");
         String name = call.getString("name", "PicTune.jpg");

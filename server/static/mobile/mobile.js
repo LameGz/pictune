@@ -10,11 +10,16 @@ const categories = {
   gr: "理光 GR",
   mono: "黑白胶片",
   imported: "我的导入",
+  z30: "Z30 机身 (121)",
 };
 const catalog = { styles: {}, film_luts: [] };
 const filters = [];
+const z30Presets = [];
+const rawPhoto = /\.(nef|nrw|cr2|cr3|arw|dng|raf|orf|rw2)$/i;
+const heicPhoto = /\.(heic|heif)$/i;
 const favorites = new Set(JSON.parse(localStorage.getItem("pocket-stars") || "[]"));
 let current = null,
+  lastColorLook = null,
   photo = null,
   loadId = 0,
   paintId = 0,
@@ -50,14 +55,15 @@ async function response(url, options) {
   return result;
 }
 function tab(id) {
+  for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
   for (const button of document.querySelectorAll("nav button")) {
     const active = button.dataset.tab === id;
-    $(button.dataset.tab).hidden = !active;
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
   if (id === "library") drawLibrary();
   if (id === "sync") task(preparePtp)();
+  if (id === "out") z30ExportOpened();
   window.scrollTo(0, 0);
 }
 function button(label, fn, className) {
@@ -91,6 +97,7 @@ function recipe(row, editing = false) {
   };
 }
 function tone(row, input) {
+  if (row.z30) return Z30Curve.color(row.z30, input);
   return row.spec ? Offline.nikonColor(row.spec, input) : Offline.lookup(row.cube, input);
 }
 function swatch(row) {
@@ -128,7 +135,11 @@ function drawStrip() {
     stripCategory = k;
     drawStrip();
   });
-  const rows = [null, ...filters.filter((r) => matches(r, stripCategory))];
+  $("z30Search").hidden = stripCategory !== "z30";
+  const query = $("z30Search").value.trim().toLowerCase();
+  const rows = stripCategory === "z30" ? z30Presets.filter((r) => z30Matches(r, query))
+    : [null, ...filters.filter((r) => matches(r, stripCategory)),
+      ...z30Presets.filter((r) => stripCategory === "favorites" && favorites.has(r.id))];
   $("looks").replaceChildren(
     ...rows.map((row) => {
       const node = button(row?.name || "原图", () => select(row), "look");
@@ -139,6 +150,10 @@ function drawStrip() {
       return node;
     }),
   );
+  if (!rows.length) $("looks").append(el("small", "没有匹配的机身预设"));
+}
+function z30Matches(row, query) {
+  return [row.name, row.name_en, row.description, ...row.tags].join(" ").toLowerCase().includes(query);
 }
 function drawLibrary() {
   pills("categories", libraryCategory, (k) => {
@@ -146,11 +161,13 @@ function drawLibrary() {
     drawLibrary();
   });
   const query = $("search").value.trim().toLowerCase();
-  const visible = filters
+  const rows = libraryCategory === "z30" ? z30Presets
+    : libraryCategory === "favorites" ? [...filters, ...z30Presets] : filters;
+  const visible = rows
     .filter(
       (r) =>
         matches(r, libraryCategory) &&
-        [r.name, r.name_en, r.creator, r.file, ...r.tags, ...r.scenes].join(" ").toLowerCase().includes(query),
+        [r.name, r.name_en, r.creator, r.file, r.description, ...r.tags, ...r.scenes].join(" ").toLowerCase().includes(query),
     )
     .sort((a, b) => Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
   $("count").textContent = visible.length + " 套";
@@ -174,7 +191,8 @@ function drawLibrary() {
       const foot = el("footer");
       foot.append(
         button("套用", () => select(row)),
-        button("导出 .NP3", () => savePC(row, false)),
+        row.z30 ? button("导出 .z30", () => saveZ30Blob(row.payload, row.z30.name, "z30"))
+          : button("导出 .NP3", () => savePC(row, false)),
       );
       if (host && row.raw) foot.append(button("同步到电脑", () => syncRecipe(row)));
       card.append(
@@ -192,15 +210,46 @@ function drawLibrary() {
 }
 async function select(row) {
   current = row;
+  if (row && !row.z30) lastColorLook = row;
   for (const b of $("looks").children)
     b.setAttribute("aria-pressed", String(b.dataset.id === (row?.id || "original")));
   tab("filter");
   if (photo) await render();
   else toast("选一张照片，即可套用" + (row?.name || "原图"));
 }
+function blobBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(reader.result.split(",")[1]);
+    reader.readAsDataURL(blob);
+  });
+}
+async function photoInput(blob, name, maxEdge = 0) {
+  const raw = rawPhoto.test(name);
+  let source = blob;
+  if (raw) {
+    const signature = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+    if (!(signature[0] === 255 && signature[1] === 216 && signature[2] === 255)) {
+      const jpeg = Z30Curve.extractEmbeddedJpegFromRaw(await blob.arrayBuffer());
+      if (!jpeg) throw Error("这个 RAW 文件里没有可用的 JPEG 预览");
+      source = new Blob([jpeg], { type: "image/jpeg" });
+    }
+  }
+  try {
+    return { bitmap: await createImageBitmap(source), source, raw };
+  } catch (error) {
+    if (!heicPhoto.test(name) && !/^image\/hei[cf]/i.test(blob.type)) throw error;
+    const decoder = native("PhotoExport");
+    if (!decoder) throw Error("此浏览器无法离线解码 HEIC，请在 Android APK 中打开或改用 JPG");
+    const { data } = await decoder.decodeHeic({ data: await blobBase64(blob), maxEdge });
+    source = await (await fetch("data:image/jpeg;base64," + data)).blob();
+    return { bitmap: await createImageBitmap(source), source, raw };
+  }
+}
 async function openPhoto(blob, name) {
   const ticket = ++loadId;
-  const bitmap = await createImageBitmap(blob);
+  const { bitmap, source, raw } = await photoInput(blob, name);
   if (ticket !== loadId) {
     bitmap.close();
     return;
@@ -212,13 +261,13 @@ async function openPhoto(blob, name) {
   const proxy = Offline.resized(bitmap, edge),
     ctx = proxy.getContext("2d");
   photo?.bitmap.close();
-  photo = { bitmap, name, pixels: ctx.getImageData(0, 0, proxy.width, proxy.height) };
+  photo = { bitmap, name, source, raw, pixels: ctx.getImageData(0, 0, proxy.width, proxy.height) };
   for (const canvas of [$("before"), $("graded")]) {
     canvas.width = proxy.width;
     canvas.height = proxy.height;
   }
   $("before").getContext("2d").drawImage(proxy, 0, 0);
-  $("photoTitle").textContent = name + " · 长按看原图";
+  $("photoTitle").textContent = name + (raw ? " · NEF 内嵌预览" : " · 长按看原图");
   $("welcome").hidden = true;
   $("editor").hidden = $("replacePhoto").hidden = false;
   $("strength").value = 100;
@@ -235,6 +284,12 @@ async function render() {
     r = recipe(selected, true),
     p = photo;
   if (!p) return;
+  if (selected?.z30) {
+    $("graded").getContext("2d").putImageData(Z30Curve.render(p.pixels, selected.z30,
+      r.strength / 100, r.brightness, r.warmth), 0, 0);
+    $("graded").dataset.filter = selected.id;
+    return;
+  }
   r.previewGrid = selected?.previewGrid;
   const table = await Offline.compile(r, catalog);
   if (ticket !== paintId || p !== photo) return;
@@ -259,12 +314,7 @@ function moveDivider(event) {
 async function saveBlob(blob, name) {
   const plugin = native("PhotoExport");
   if (plugin) {
-    const data = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error);
-      reader.onload = () => resolve(reader.result.split(",")[1]);
-      reader.readAsDataURL(blob);
-    });
+    const data = await blobBase64(blob);
     await plugin.save({ data, name, mime: blob.type });
   } else {
     const a = el("a");
@@ -278,11 +328,11 @@ async function savePhoto() {
   if (!photo) return;
   $("save").disabled = true;
   try {
-    const p = photo,
-      r = recipe(current, true),
+    const p = photo, selected = current,
+      r = recipe(selected, true),
       bitmap = await createImageBitmap(p.bitmap);
     try {
-      const table = await Offline.compile(r, catalog),
+      const table = selected?.z30 ? null : await Offline.compile(r, catalog),
         out = Offline.canvas(bitmap.width, bitmap.height);
       const ctx = out.getContext("2d", { willReadFrequently: true });
       // Limit temporary memory to a strip, with one neighbouring row for sharpening.
@@ -293,7 +343,9 @@ async function savePhoto() {
         const strip = Offline.canvas(out.width, end - top),
           sc = strip.getContext("2d");
         sc.drawImage(bitmap, 0, top, out.width, end - top, 0, 0, out.width, end - top);
-        const pixels = Offline.render(sc.getImageData(0, 0, out.width, end - top), table, Offline.sharp(r));
+        const original = sc.getImageData(0, 0, out.width, end - top);
+        const pixels = selected?.z30 ? Z30Curve.render(original, selected.z30, r.strength / 100, r.brightness, r.warmth)
+          : Offline.render(original, table, Offline.sharp(r));
         ctx.putImageData(pixels, 0, top, 0, y - top, out.width, h);
         strip.width = strip.height = 1;
       }
@@ -309,14 +361,20 @@ async function savePhoto() {
   }
 }
 async function savePC(row, editing) {
-  const bytes = await Offline.fit0300(
+  const bytes = row?.z30 ? NikonPC.encode0300({
+    base: 1, sharpening: row.z30.params.sharp, mid_sharpening: row.z30.params.mid_sharp,
+    clarity: row.z30.params.clarity, saturation: row.z30.params.saturation,
+    curve_raw: [...row.z30.lut, row.z30.lut[255]],
+    curve_points: [0, ...row.z30.control_points.map((point) => point[0]), 255]
+      .map((i) => [i, Math.round(row.z30.lut[i] * 255 / 32767)]),
+  }, row.z30.name) : await Offline.fit0300(
     recipe(row, editing),
     catalog,
     null,
     row?.spec?.name || row?.name_en || row?.name || "PicTune",
   );
   await saveBlob(new Blob([bytes], { type: "application/octet-stream" }), "PICCON01.NP3");
-  toast("复制到 SD 卡 NIKON/CUSTOMPC，在 Z30 管理优化校准中载入");
+  toast("复制到 SD 卡 NIKON/CUSTOMPC。Z30 机身导入只保留基础参数。");
 }
 async function importFiles(files) {
   let count = 0;
@@ -568,6 +626,7 @@ function watchPtp(source) {
 function setPtpStatus(status) {
   const connected = status.state === "connected";
   ptpStatus = status;
+  z30WifiChanged();
   $("ptpConnected").hidden = !connected;
   $("ptpConnect").hidden = connected;
   $("ptpStatus").textContent = connected
@@ -751,7 +810,7 @@ async function previewGrids() {
     await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(),
   );
   const text = new TextDecoder();
-  if (text.decode(data.subarray(0, 4)) !== "PT10") throw Error("预览色表版本错误");
+  if (text.decode(data.subarray(0, 4)) !== "PT11") throw Error("预览色表版本错误");
   const grids = new Map(),
     n = 33 ** 3 * 3;
   let pos = 4;
@@ -760,12 +819,12 @@ async function previewGrids() {
       id = text.decode(data.subarray(pos, pos + len));
     pos += len;
     const table = new Float32Array(n);
-    const prior = [0, 0, 0];
+    const plane = 33 * 33 * 3, levels = new Uint16Array(n);
     for (let i = 0; i < n; i++) {
-      if (i % 99 === 0) prior.fill(0);
-      const channel = i % 3;
-      prior[channel] = (prior[channel] + data[pos + i] + (data[pos + n + i] << 8)) & 1023;
-      table[i] = prior[channel] / 1023;
+      const code = data[pos + i] + (data[pos + n + i] << 8);
+      const delta = (code >> 1) ^ -(code & 1);
+      levels[i] = (i < plane ? 0 : levels[i - plane]) + delta;
+      table[i] = levels[i] / 1023;
     }
     grids.set(id, table);
     pos += 2 * n;
@@ -773,12 +832,19 @@ async function previewGrids() {
   return grids;
 }
 async function init() {
-  const [cloud, films, stored, grids] = await Promise.all([
+  const [cloud, films, stored, grids, bodyPack] = await Promise.all([
     response("cloud.json").then((r) => r.json()),
     response("films.json").then((r) => r.json()),
     Offline.records("recipes"),
     previewGrids(),
+    response("assets/z30_tone_pack/builtin_presets.json").then((r) => r.json()),
   ]);
+  for (const row of bodyPack.presets) {
+    const payload = Z30Curve.fromBase64(row.payload);
+    z30Presets.push({ id: "z30-" + row.id, name: row.name, name_en: row.cam,
+      tags: [row.cat], scenes: [row.desc], description: row.desc, creator: "Z30 机身影调库",
+      category: "z30", payload, z30: Z30Curve.decodePayload(payload) });
+  }
   catalog.film_luts = films;
   const nikon = cloud.map(({ data, ...row }) => ({
     ...row,
@@ -854,6 +920,7 @@ for (const key of ["strength", "brightness", "warmth"])
 $("save").onclick = task(savePhoto);
 $("export").onclick = task(() => savePC(current, true));
 $("search").oninput = drawLibrary;
+$("z30Search").oninput = drawStrip;
 $("import").onclick = () => $("recipeFiles").click();
 $("recipeFiles").onchange = task(async (e) => {
   const files = [...e.target.files];
@@ -869,8 +936,8 @@ $("batchFiles").onchange = async (e) => {
     "localAlbum",
     await Promise.all(
       files.map(async (f) => {
-        const thumb = URL.createObjectURL(f);
-        localUrls.push(thumb);
+        const thumb = rawPhoto.test(f.name) ? null : URL.createObjectURL(f);
+        if (thumb) localUrls.push(thumb);
         return { name: f.name, date: await photoDate(f), thumb, load: () => f };
       }),
     ),
@@ -925,5 +992,7 @@ $("ptpDisconnect").onclick = task(disconnectPtp);
 $("ptpRefresh").onclick = task(() => refreshPtp());
 $("ptpMore").onclick = task(() => refreshPtp(ptpOffset));
 $("ptpDate").onchange = drawPtp;
-if (location.hash === "#sync") tab("sync");
-task(init)();
+document.addEventListener("DOMContentLoaded", () => {
+  if (location.hash === "#sync") tab("sync");
+  task(init)();
+});

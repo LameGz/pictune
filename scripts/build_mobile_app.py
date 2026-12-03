@@ -14,9 +14,9 @@ def resources():
     paths = {p.relative_to(MOBILE).as_posix(): p for p in MOBILE.rglob("*") if p.is_file()}
     # Android's asset packager expands files ending in .gz and strips that suffix.
     paths["nikon_preview.bin"] = paths.pop("nikon_preview.gz")
-    for name in ("offline_engine.js", "np3_browser.js", "icon-192.png", "icon-512.png", "icon.svg"):
+    for name in ("offline_engine.js", "np3_browser.js", "z30_curve.js", "icon-192.png", "icon-512.png", "icon.svg"):
         paths[name] = STATIC / name
-    for folder in ("film_pack", "nikon_cloud_pack", "nikon_gr_pack"):
+    for folder in ("film_pack", "nikon_cloud_pack", "nikon_gr_pack", "z30_tone_pack"):
         for p in (ASSETS / folder).iterdir():
             if p.is_file():
                 name = p.with_suffix(".bin").name if p.suffix == ".gz" else p.name

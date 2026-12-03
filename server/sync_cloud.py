@@ -1,5 +1,6 @@
 """Photo library, camera acquisition and Nikon Picture Control API."""
 import asyncio
+import base64
 from contextlib import contextmanager
 from datetime import date
 from ipaddress import ip_address
@@ -34,7 +35,7 @@ class Backend:
         self.library = library or PhotoLibrary()
         self.usb = usb or WindowsShellCameraSync()
         self.ftp = NikonFTPReceiver(self.library)
-        self.ptpip = NikonPtpIpClient(self.library.events.publish)
+        self.ptpip = NikonPtpIpClient(self.library.events.publish, backup_dir=self.library.root / "z30_backups")
 
 
 def backend(request: Request):
@@ -271,12 +272,53 @@ def ptpip_thumb(handle: PtpHandle, large: bool = False, api=Depends(backend)):
 
 
 @router.get("/sync/ptpip/preview/{handle}")
-def ptpip_preview(handle: PtpHandle, mode: Literal["preview_fhd", "original"] = "preview_fhd",
+def ptpip_preview(handle: PtpHandle, mode: Literal["preview_fhd", "original", "embedded"] = "preview_fhd",
                   api=Depends(backend)):
     with checked():
         _, data, preview = api.ptpip.fetch(handle, mode)
         return Response(bytes(data), media_type="image/jpeg",
                         headers={"Cache-Control": "no-store", "X-PicTune-Preview": str(int(preview))})
+
+
+class Z30SlotWrite(Input):
+    slot: int = Field(ge=1, le=9, strict=True)
+    payloadBase64: str = Field(max_length=824)
+    force: bool = False
+    expectedBase64: str | None = Field(default=None, max_length=824)
+
+
+class Z30Restore(Input):
+    slot: int = Field(ge=1, le=9, strict=True)
+    backupFile: str = Field(max_length=80)
+    force: bool = False
+    expectedBase64: str | None = Field(default=None, max_length=824)
+
+
+@router.get("/sync/ptpip/z30/slots")
+def ptpip_z30_slots(api=Depends(backend)):
+    with checked():
+        return api.ptpip.read_picture_control_slots()
+
+
+@router.post("/sync/ptpip/z30/write")
+def ptpip_z30_write(body: Z30SlotWrite, api=Depends(backend)):
+    with checked():
+        data = base64.b64decode(body.payloadBase64, validate=True)
+        expected = None if body.expectedBase64 is None else base64.b64decode(body.expectedBase64, validate=True)
+        return api.ptpip.write_picture_control_slot(body.slot, data, body.force, expected)
+
+
+@router.get("/sync/ptpip/z30/backups")
+def ptpip_z30_backups(api=Depends(backend)):
+    with checked():
+        return api.ptpip.list_picture_control_backups()
+
+
+@router.post("/sync/ptpip/z30/restore")
+def ptpip_z30_restore(body: Z30Restore, api=Depends(backend)):
+    with checked():
+        expected = None if body.expectedBase64 is None else base64.b64decode(body.expectedBase64, validate=True)
+        return api.ptpip.restore_picture_control_backup(body.slot, body.backupFile, body.force, expected)
 
 
 @router.post("/sync/ptpip/import")
