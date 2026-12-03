@@ -1,3 +1,4 @@
+import gzip
 import io
 import struct
 from concurrent.futures import ThreadPoolExecutor
@@ -204,6 +205,19 @@ class CubeLUT:
         if not all(np.isfinite(a).all() for a in (low, high, self.table)):
             raise ValueError("LUT 数值必须有限")
         self.low, self.scale = low, (size-1)/(high-low)
+
+    @classmethod
+    def from_plut(cls, packed):
+        """Decode a gzip-compressed PLUT v1 table with 16-bit red-axis deltas."""
+        raw = gzip.decompress(packed)
+        size = 33
+        count = size**3 * 3
+        if len(raw) != 8 + 2*count or raw[:8] != b"PLUT\x21\x10\x01\x0c":
+            raise ValueError("无效的 PLUT 33³ 色表")
+        low, high = np.frombuffer(raw, np.uint8, offset=8).reshape(2, count).astype(np.uint16)
+        delta = (low | (high << 8)).reshape(size, size, size, 3)
+        values = np.cumsum(delta, axis=2, dtype=np.uint16)
+        return cls.from_table(values.astype(np.float32) / 4095)
 
     @classmethod
     def from_table(cls, table):

@@ -1,7 +1,6 @@
 """Build the same offline Pocket app for FastAPI, Pages and Capacitor (stdlib only)."""
 import argparse
 import base64
-import gzip
 import json
 from pathlib import Path
 
@@ -17,24 +16,25 @@ def resources():
     paths["nikon_preview.bin"] = paths.pop("nikon_preview.gz")
     for name in ("offline_engine.js", "np3_browser.js", "icon-192.png", "icon-512.png", "icon.svg"):
         paths[name] = STATIC / name
-    for folder in ("film_luts", "nikon_recipes", "nikon_cloud_pack"):
+    for folder in ("film_pack", "nikon_cloud_pack", "nikon_gr_pack"):
         for p in (ASSETS / folder).iterdir():
             if p.is_file():
-                paths[f"assets/{folder}/{p.name}" + (".bin" if p.suffix == ".cube" else "")] = p
-    paths["offline_manifest.json"] = STATIC / "offline_manifest.json"
-    result = {}
-    for key, path in paths.items():
-        raw = path.read_bytes()
-        result[key] = gzip.compress(raw, compresslevel=9, mtime=0) if path.suffix == ".cube" else raw
+                name = p.with_suffix(".bin").name if p.suffix == ".gz" else p.name
+                paths[f"assets/{folder}/{name}"] = p
+    result = {key: path.read_bytes() for key, path in paths.items()}
     # Read the tiny camera files together on startup (one request on slow card/HTTP storage).
-    cloud = json.loads(result["assets/nikon_cloud_pack/catalog.json"])
-    result["cloud.json"] = json.dumps([dict(row, data=base64.b64encode(
-        result["assets/nikon_cloud_pack/" + row["file"]]).decode("ascii")) for row in cloud],
-        ensure_ascii=False, separators=(",", ":")).encode()
-    library = json.loads(result.pop("offline_manifest.json"))
-    for row in library["film_luts"]:
-        row["path"] += ".bin"
-    result["films.json"] = json.dumps(library["film_luts"], ensure_ascii=False).encode()
+    nikon = []
+    for folder, category in (("nikon_cloud_pack", "cloud"), ("nikon_gr_pack", "gr")):
+        prefix = f"assets/{folder}/"
+        for row in json.loads(result[prefix + "catalog.json"]):
+            nikon.append(dict(row, category=category, data=base64.b64encode(
+                result[prefix + row["file"]]).decode("ascii")))
+    result["cloud.json"] = json.dumps(nikon, ensure_ascii=False, separators=(",", ":")).encode()
+    prefix = "assets/film_pack/"
+    films = json.loads(result[prefix + "catalog.json"])
+    for row in films:
+        row["path"] = prefix + Path(row["file"]).with_suffix(".bin").name
+    result["films.json"] = json.dumps(films, ensure_ascii=False).encode()
     worker = result["sw.js"].decode()
     # Time-based release identifier keeps old and new offline installs separate.
     version = max([Path(__file__).stat().st_mtime_ns] + [p.stat().st_mtime_ns for p in paths.values()])

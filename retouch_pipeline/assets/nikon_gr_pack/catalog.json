@@ -1,0 +1,38 @@
+[
+  {
+    "id": "gr-hdf-positive-film",
+    "name": "理光 GR 正片",
+    "name_en": "GR HDF Positive Film",
+    "creator": "yunmin311",
+    "category": "gr",
+    "tags": ["正片", "理光 GR"],
+    "scenes": ["街拍", "日光", "高饱和"],
+    "file": "GRHDF_POSFILM.NP3",
+    "format": "0310",
+    "source": "yunmin311/nikon-np3-recipes"
+  },
+  {
+    "id": "gr-hdf-negative-film",
+    "name": "理光 GR 负片",
+    "name_en": "GR HDF Negative Film",
+    "creator": "yunmin311",
+    "category": "gr",
+    "tags": ["负片", "理光 GR"],
+    "scenes": ["人像", "暖光", "低饱和"],
+    "file": "GRHDF_NEGFILM.NP3",
+    "format": "0310",
+    "source": "yunmin311/nikon-np3-recipes"
+  },
+  {
+    "id": "gr-hdf-bleach",
+    "name": "理光 GR 漂白",
+    "name_en": "GR HDF Bleach Bypass",
+    "creator": "yunmin311",
+    "category": "gr",
+    "tags": ["漂白", "Bleach Bypass", "理光 GR"],
+    "scenes": ["雨天", "弱光", "高反差"],
+    "file": "GRHDF_BLEACH.NP3",
+    "format": "0310",
+    "source": "yunmin311/nikon-np3-recipes"
+  }
+]

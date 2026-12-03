@@ -7,13 +7,13 @@ on:
       - 'server/static/mobile/**'
       - 'server/static/np3_browser.js'
       - 'server/static/offline_engine.js'
-      - 'server/static/offline_manifest.json'
       - 'server/static/icon*'
       - 'retouch_pipeline/assets/**'
       - 'retouch_pipeline/nikon_np3.py'
       - 'scripts/build_mobile_app.py'
       - 'scripts/bake_mobile_previews.mjs'
       - 'scripts/sync_nikon_np3_pack.py'
+      - 'scripts/sync_film_pack.py'
       - 'android_shell/**'
       - '.github/workflows/build-android-apk.yml'
 permissions:
@@ -45,8 +45,6 @@ jobs:
         working-directory: android_shell
         run: |
           npm ci
-          npx cap add android
-          npx cap sync android
           node prepare.mjs
       - name: Assemble debug APK
         working-directory: android_shell/android
@@ -56,11 +54,21 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/PicTune-Pocket-Android.apk"
       - name: Verify all offline assets inside the signed package
         run: |
+          set -o pipefail
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose PicTune-Pocket-Android.apk > signing.txt
+          cat signing.txt
+          rg -q '^Verified using v1 scheme .*: true$' signing.txt
+          rg -q '^Verified using v2 scheme .*: true$' signing.txt
           python - <<'PY'
+          import json
           from pathlib import Path
           from zipfile import ZipFile
           root = Path("dist_mobile")
-          with ZipFile("PicTune-Pocket-Android.apk") as apk:
+          package = Path("PicTune-Pocket-Android.apk")
+          assert package.stat().st_size <= 12_000_000
+          assert len(json.loads((root / "films.json").read_bytes())) == 30
+          assert len(json.loads((root / "cloud.json").read_bytes())) == 35
+          with ZipFile(package) as apk:
               for path in root.rglob("*"):
                   if path.is_file():
                       name = "assets/public/" + path.relative_to(root).as_posix()

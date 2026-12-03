@@ -2,7 +2,7 @@
 
 **安卓 APK**　在 [APK 构建记录](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml) 打开成功的运行，下载 Artifacts 下的 `PicTune-Pocket-Android`，解压后在手机上安装 `PicTune-Pocket-Android.apk`。首次安装时允许当前文件管理器安装应用。仓库维护者可用 **Run workflow** 构建当前分支。
 
-**离线套色**　打开照片或试一张样片，在 32 套尼康云创配方和 6 套 GlassMeter 胶片 LUT 中选一套。长按看原图，拖动浓淡，点「存高清图」导出原尺寸 JPG。安卓 10 及以上直接存入 `Pictures/PicTune/`。云创库支持收藏、搜索和导入。 [32 套配方及作者](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)
+**离线套色**　打开照片或试一张样片，从 65 套内置滤镜选一套。内含 32 套尼康云创、3 套理光 GR 配方和 30 卷 GlassMeter 33³ 胶片 LUT。长按看原图，拖动浓淡，保存原尺寸 JPG，或导出 Z30 的 `PICCON01.NP3`。云创库支持分类、收藏、搜索和导入。 [尼康云创](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR](retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 胶片](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
 
 **Z30 无线传图**　开启相机 Wi-Fi，手机连上相机热点后，在 APK 的「同步」点「连接 Z30 相机」。点相机缩略图进入滤镜，或开启「边拍边传」，让新照片拍完自动打开。Windows 可在 `/mobile/#sync` 使用运行在本机的 PicTune 服务连接相机。支持 USB-C 读卡器和电脑 USB 同步。 [连接与配对步骤](android_shell/README.md#z30-wi-fi-直连)
 

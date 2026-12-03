@@ -1,0 +1,693 @@
+[
+  {
+    "id": "fuji-acros-100-ii",
+    "name": "富士 ACROS 100 II",
+    "name_en": "Fujifilm ACROS 100 II",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji",
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "建筑",
+      "街拍"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "fuji-acros-100-ii.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "fuji-industrial-100",
+    "name": "富士业务卷 Industrial 100",
+    "name_en": "Fujifilm Industrial 100",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji"
+    ],
+    "temperature": "cool",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "日常",
+      "街拍"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "fuji-industrial-100.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "fuji-pro-400h",
+    "name": "富士 Pro 400H",
+    "name_en": "Fujifilm Pro 400H",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji"
+    ],
+    "temperature": "cool",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "人像",
+      "自然光"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "fuji-pro-400h.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "fuji-provia-100f",
+    "name": "富士 Provia 100F",
+    "name_en": "Fujifilm Provia 100F",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji"
+    ],
+    "temperature": "neutral",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "风光",
+      "日常"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "fuji-provia-100f.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "fuji-superia-xtra-400",
+    "name": "富士 Superia X-TRA 400",
+    "name_en": "Fujifilm Superia X-TRA 400",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji"
+    ],
+    "temperature": "neutral",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "街拍",
+      "日常"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "fuji-superia-xtra-400.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "fuji-velvia-100",
+    "name": "富士 Velvia 100",
+    "name_en": "Fujifilm Velvia 100",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji"
+    ],
+    "temperature": "neutral",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "风光",
+      "植被"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "fuji-velvia-100.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "fuji-velvia-50",
+    "name": "富士 Velvia 50",
+    "name_en": "Fujifilm Velvia 50",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji"
+    ],
+    "temperature": "neutral",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "风光",
+      "山野"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "fuji-velvia-50.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-colorplus-200",
+    "name": "柯达 ColorPlus 200",
+    "name_en": "Kodak ColorPlus 200",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "日光",
+      "街拍"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-colorplus-200.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-ektachrome-e100",
+    "name": "柯达 Ektachrome E100",
+    "name_en": "Kodak Ektachrome E100",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "cool",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "风光",
+      "旅行"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-ektachrome-e100.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-ektar-100",
+    "name": "柯达 Ektar 100",
+    "name_en": "Kodak Ektar 100",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "旅行",
+      "风光"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-ektar-100.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-gold-200",
+    "name": "柯达 Gold 200",
+    "name_en": "Kodak Gold 200",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "日光",
+      "街拍"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-gold-200.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-portra-160",
+    "name": "柯达 Portra 160",
+    "name_en": "Kodak Portra 160",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "肤色",
+      "人像"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-portra-160.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-portra-400",
+    "name": "柯达 Portra 400",
+    "name_en": "Kodak Portra 400",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "肤色",
+      "人像"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-portra-400.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-portra-800",
+    "name": "柯达 Portra 800",
+    "name_en": "Kodak Portra 800",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "人像",
+      "弱光"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-portra-800.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-ultramax-400",
+    "name": "柯达 UltraMax 400",
+    "name_en": "Kodak UltraMax 400",
+    "brand": "Kodak",
+    "categories": [
+      "kodak"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "旅行",
+      "日常"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "kodak-ultramax-400.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "cinestill-50d",
+    "name": "CineStill 50D",
+    "name_en": "CineStill 50D",
+    "brand": "CineStill",
+    "categories": [
+      "cinestill"
+    ],
+    "temperature": "neutral",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "日光",
+      "电影感"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "cinestill-50d.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "cinestill-400d",
+    "name": "CineStill 400D",
+    "name_en": "CineStill 400D",
+    "brand": "CineStill",
+    "categories": [
+      "cinestill"
+    ],
+    "temperature": "warm",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "街拍",
+      "电影感"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "cinestill-400d.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "cinestill-800t",
+    "name": "CineStill 800T",
+    "name_en": "CineStill 800T",
+    "brand": "CineStill",
+    "categories": [
+      "cinestill"
+    ],
+    "temperature": "cool",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "夜景",
+      "钨丝灯"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "彩色"
+    ],
+    "file": "cinestill-800t.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-double-x-v2",
+    "name": "柯达 Double-X",
+    "name_en": "Kodak Double-X",
+    "brand": "Kodak",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "街拍",
+      "电影感"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "kodak-double-x-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-tmax-100-v2",
+    "name": "柯达 T-Max 100",
+    "name_en": "Kodak T-Max 100",
+    "brand": "Kodak",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "细节",
+      "建筑"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "kodak-tmax-100-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-tmax-400-v2",
+    "name": "柯达 T-Max 400",
+    "name_en": "Kodak T-Max 400",
+    "brand": "Kodak",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "街拍",
+      "纪实"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "kodak-tmax-400-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-tmax-p3200",
+    "name": "柯达 T-Max P3200",
+    "name_en": "Kodak T-Max P3200",
+    "brand": "Kodak",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "夜景",
+      "弱光"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "kodak-tmax-p3200.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "kodak-trix-400-v2",
+    "name": "柯达 Tri-X 400",
+    "name_en": "Kodak Tri-X 400",
+    "brand": "Kodak",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "街拍",
+      "纪实"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "kodak-trix-400-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "ilford-delta-100-v2",
+    "name": "伊尔福 Delta 100",
+    "name_en": "Ilford Delta 100",
+    "brand": "Ilford",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "细节",
+      "风光"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "ilford-delta-100-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "ilford-delta-3200-v2",
+    "name": "伊尔福 Delta 3200",
+    "name_en": "Ilford Delta 3200",
+    "brand": "Ilford",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "夜景",
+      "弱光"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "ilford-delta-3200-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "ilford-delta-400",
+    "name": "伊尔福 Delta 400",
+    "name_en": "Ilford Delta 400",
+    "brand": "Ilford",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "纪实",
+      "人像"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "ilford-delta-400.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "ilford-fp4-125-v2",
+    "name": "伊尔福 FP4 Plus 125",
+    "name_en": "Ilford FP4 Plus 125",
+    "brand": "Ilford",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "风光",
+      "日光"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "ilford-fp4-125-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "ilford-hp5-400-v2",
+    "name": "伊尔福 HP5 Plus 400",
+    "name_en": "Ilford HP5 Plus 400",
+    "brand": "Ilford",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "街拍",
+      "纪实"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "ilford-hp5-400-v2.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "ilford-panf-50",
+    "name": "伊尔福 Pan F Plus 50",
+    "name_en": "Ilford Pan F Plus 50",
+    "brand": "Ilford",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "明亮日光",
+      "细节"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "ilford-panf-50.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "ilford-xp2-super-400",
+    "name": "伊尔福 XP2 Super 400",
+    "name_en": "Ilford XP2 Super 400",
+    "brand": "Ilford",
+    "categories": [
+      "mono"
+    ],
+    "temperature": "mono",
+    "monochrome": true,
+    "size": 33,
+    "scenes": [
+      "人像",
+      "日常"
+    ],
+    "tags": [
+      "胶片 LUT",
+      "黑白"
+    ],
+    "file": "ilford-xp2-super-400.lut3d.gz",
+    "creator": "GlassMeter by Glass Works",
+    "source": "TrondW/glassmeter-film-looks"
+  }
+]

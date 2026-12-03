@@ -3,6 +3,7 @@ import asyncio
 from contextlib import contextmanager
 from datetime import datetime
 import io
+from itertools import chain
 import json
 import os
 from pathlib import Path
@@ -139,8 +140,8 @@ class PhotoLibrary:
         for file in sorted(BUILTINS.glob("*.NP3")):
             self.save_pc(file.read_bytes(), "builtin", "builtin-" + file.stem, [labels[file.stem]])
 
-        from .nikon_np3 import bundled_cloud_recipes
-        for item, raw in bundled_cloud_recipes():
+        from .nikon_np3 import bundled_cloud_recipes, bundled_gr_recipes
+        for item, raw in chain(bundled_cloud_recipes(), bundled_gr_recipes()):
             self.save_pc(raw, item["source"], item["id"], item["tags"])
 
     @contextmanager

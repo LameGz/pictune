@@ -13,13 +13,15 @@ import zipfile
 
 from fastapi.testclient import TestClient
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 import pytest
 import uvicorn
 
 from retouch_pipeline import darkroom
-from retouch_pipeline.nikon_np3 import parse_nikon_pc, np3_to_recipe_patch
+from retouch_pipeline.color import CubeLUT
+from retouch_pipeline.nikon_np3 import _encode, bundled_gr_recipes, parse_nikon_pc, np3_to_recipe_patch
+from retouch_pipeline.presets import film_table
 from retouch_pipeline.recipe import RecipeV2
 from scripts.build_mobile_app import build
 from server.app import app
@@ -29,7 +31,10 @@ from retouch_pipeline.library import PhotoLibrary
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "retouch_pipeline/assets/nikon_cloud_pack"
 CATALOG = json.loads((PACK / "catalog.json").read_text(encoding="utf-8"))
+FILM_PACK = ROOT / "retouch_pipeline/assets/film_pack"
+FILMS = json.loads((FILM_PACK / "catalog.json").read_text(encoding="utf-8"))
 PHOTO = ROOT / "tests/fixtures/grace_hopper.jpg"
+STREET = ROOT / "server/static/mobile/samples/street.jpg"
 
 
 @pytest.mark.parametrize("row", CATALOG, ids=[r["file"] for r in CATALOG])
@@ -42,6 +47,39 @@ def test_cloud_backend(row):
     result = darkroom.nikon_display(source, RecipeV2(**np3_to_recipe_patch(spec)))
     assert np.isfinite(result).all() and result.std() > .03
     assert np.abs(result - source).mean() * 255 > 1
+
+
+@pytest.mark.parametrize("row", FILMS, ids=[row["id"] for row in FILMS])
+def test_film_pack_render(row):
+    lut = CubeLUT.from_plut((FILM_PACK / row["file"]).read_bytes())
+    assert lut.table.shape == (33, 33, 33, 3)
+    assert np.isfinite(lut.table).all() and 0 <= lut.table.min() < lut.table.max() <= 1
+    chroma = np.ptp(lut.table, axis=-1).max()
+    if row["monochrome"]:
+        assert chroma == 0
+    else:
+        assert chroma > .1
+    with Image.open(STREET) as im:
+        source = np.asarray(im.convert("RGB").resize((192, 128)), dtype=np.float32) / 255
+    result = lut.apply(source)
+    assert np.abs(result - source).mean() * 255 > 1
+    if row["monochrome"]:
+        assert np.ptp(result, axis=-1).max() < 1e-7
+    if not (FILM_PACK.parent / "film_luts" / (row["id"] + ".cube")).exists():
+        assert np.array_equal(film_table(row["id"]).table, lut.table)
+
+
+def test_gr_backend_retains_upstream_bytes(tmp_path):
+    library = PhotoLibrary(tmp_path / "library.db", tmp_path / "photos")
+    originals = list(bundled_gr_recipes())
+    assert len(originals) == 3
+    recipes = {row["id"]: row for row in library.recipes()}
+    for row, raw in originals:
+        spec = parse_nikon_pc(raw)
+        assert len(raw) == 392 and spec.version == "0310" and spec.flexible
+        assert _encode(spec, spec.version, spec.name) == raw
+        assert library.pc_bytes(row["id"]) == raw
+        assert recipes[row["id"]]["parsed_json"] == json.loads(spec.model_dump_json())
 
 
 @pytest.fixture(scope="module")
@@ -122,9 +160,9 @@ def test_pocket_offline_edit_and_export(page):
 
     original = pixels(page)
     page.locator('[data-tab="library"]').click()
-    assert page.locator("#cards article").count() == 38
-    page.locator("#categories").get_by_text("胶片 LUT").click()
-    assert page.locator("#cards article").count() == 6
+    assert page.locator("#cards article").count() == 65
+    page.locator("#categories").get_by_text("富士胶片").click()
+    assert page.locator("#cards article").count() == 7
     page.locator("#categories").get_by_text("全部").click()
     page.locator("#search").fill("AirGreen_Gunji")
     card = page.locator("#cards article")
@@ -210,6 +248,122 @@ def test_all_browser_recipes_and_proof(page):
     out.parent.mkdir(exist_ok=True)
     if out.exists(): out.read_bytes()
     proof.save(out,quality=94,subsampling=0)
+
+
+def test_all_65_offline_filters_and_z30_exports(page):
+    gr = {row["id"]: raw for row, raw in bundled_gr_recipes()}
+    assert page.evaluate("new Set(filters.map(row => row.id)).size") == 65
+    assert page.locator("#looks button").count() == 66
+    page.locator('[data-tab="library"]').click()
+    for label, count in (("富士胶片", 7), ("柯达胶片", 8), ("电影 CineStill", 3),
+                         ("理光 GR", 3), ("黑白胶片", 13), ("尼康云创", 32), ("我的导入", 0)):
+        page.locator("#categories").get_by_role("button", name=label, exact=True).click()
+        assert page.locator("#cards article").count() == count
+    page.locator('[data-tab="filter"]').click()
+    page.locator("#photoFile").set_input_files(STREET)
+    page.wait_for_selector('#graded[data-filter="original"]')
+    page.locator("#pills").get_by_role("button", name="富士胶片", exact=True).click()
+    assert page.locator("#looks button").count() == 8
+    page.locator("#pills").get_by_role("button", name="全部", exact=True).click()
+    original = pixels(page)
+    proof_ids = ["fuji-industrial-100", "fuji-pro-400h", "kodak-portra-800",
+                 "gr-hdf-positive-film", "ilford-hp5-400-v2"]
+    shots, times, changes = {}, [], []
+    film_rows = {row["id"]: row for row in FILMS}
+    ids = page.evaluate("filters.map(row => row.id)")
+    # The separate edit test exercises Edge's real download path. Capture the
+    # generated file here so browser download scanning does not run 70 times.
+    page.evaluate("""() => {
+      window.saveBlob = (blob, name) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(reader.error);
+        reader.onload = () => {
+          window.pocketExport = [name, reader.result.split(',')[1]];
+          resolve();
+        };
+        reader.readAsDataURL(blob);
+      });
+    }""")
+
+    def export(selector):
+        result = page.locator(selector).evaluate("""async button => {
+          window.pocketExport = null;
+          await button.onclick();
+          return window.pocketExport;
+        }""")
+        assert result is not None, (selector, page.locator("#notice").text_content())
+        return result[0], base64.b64decode(result[1])
+
+    for key in ids:
+        selector = f'#looks [data-id="{key}"]'
+        # Time the in-page selection and canvas update without Playwright's scroll/click delay.
+        elapsed = page.locator(selector).evaluate("""async button => {
+          const start = performance.now();
+          await button.onclick();
+          return performance.now() - start;
+        }""")
+        assert page.locator("#graded").get_attribute("data-filter") == key
+        times.append(elapsed)
+        graded = pixels(page)
+        changes.append(difference(graded, original))
+        if key in gr:
+            parsed = page.evaluate("key => filters.find(r => r.id === key).spec", key)
+            assert parsed == json.loads(parse_nikon_pc(gr[key]).model_dump_json())
+        monochrome = film_rows.get(key, {}).get("monochrome", False)
+        if monochrome:
+            assert np.ptp(graded, axis=-1).max() == 0
+        name, data = export("#export")
+        spec = parse_nikon_pc(data)
+        assert name == "PICCON01.NP3" and spec.version == "0300"
+        if key in film_rows:
+            assert len(spec.curve_raw) == 257
+            if monochrome:
+                assert spec.base == 0x0D
+        if key in proof_ids:
+            _, jpg = export("#save")
+            with Image.open(io.BytesIO(jpg)) as im:
+                assert im.size == (960, 640)
+                shots[key] = im.convert("RGB")
+    assert min(changes) > 1
+
+    decode_ms = page.evaluate("""async () => {
+      const durations = [];
+      for (const row of catalog.film_luts) {
+        const bytes = await (await fetch(row.path)).arrayBuffer();
+        const start = performance.now();
+        const decoded = await Offline.parsePLUT(new Blob([bytes]).stream());
+        durations.push(performance.now() - start);
+        const expected = filters.find(f => f.id === row.id).cube.table;
+        if (!decoded.table.every((v, i) => v === expected[i]))
+          throw Error(row.id);
+      }
+      return durations;
+    }""")
+    print(f"65 Pocket previews (ms): median {np.median(times):.2f}, max {max(times):.2f}; "
+          f"30 PLUT decodes (ms): median {np.median(decode_ms):.2f}, max {max(decode_ms):.2f}; "
+          f"minimum image change {min(changes):.2f}/255")
+
+    font_path = Path("C:/Windows/Fonts/msyh.ttc")
+    localized = font_path.is_file()
+    with Image.open(STREET) as im:
+        tiles = [("原图 / Original" if localized else "Original", im.convert("RGB"))]
+    titles = {key: row["name" if localized else "name_en"] for key, row in film_rows.items()}
+    titles["gr-hdf-positive-film"] = "理光 GR 正片" if localized else "GR Positive Film"
+    titles["ilford-hp5-400-v2"] += " · 黑白" if localized else " · B&W"
+    tiles.extend((titles[key], shots[key]) for key in proof_ids)
+    proof = Image.new("RGB", (1296, 656), "#151916")
+    pen = ImageDraw.Draw(proof)
+    font = ImageFont.truetype(str(font_path), 18) if localized else ImageFont.load_default()
+    for i, (title, tile) in enumerate(tiles):
+        x, y = 12 + (i % 3) * 432, 12 + (i // 3) * 328
+        tile.thumbnail((408, 272), Image.Resampling.LANCZOS)
+        proof.paste(tile, (x, y))
+        pen.text((x, y + 281), title, font=font, fill="#eef2e8")
+    out = ROOT / "runs/film_65_proof.jpg"
+    out.parent.mkdir(exist_ok=True)
+    if out.exists():
+        out.read_bytes()
+    proof.save(out, quality=94, subsampling=0)
 
 
 def test_pocket_import_and_batch(page):

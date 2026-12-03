@@ -48,6 +48,10 @@ STYLES = {
 STYLE_FIELDS = set().union(*(s.controls for s in STYLES.values()))
 
 
-@lru_cache(maxsize=6)
+@lru_cache(maxsize=36)
 def film_table(name):
-    return CubeLUT((Path(__file__).parent / "assets" / "film_luts" / (name + ".cube")).read_text(encoding="utf-8"))
+    assets = Path(__file__).parent / "assets"
+    legacy = assets / "film_luts" / (name + ".cube")
+    if legacy.is_file():
+        return CubeLUT(legacy.read_text(encoding="utf-8"))
+    return CubeLUT.from_plut((assets / "film_pack" / (name + ".lut3d.gz")).read_bytes())

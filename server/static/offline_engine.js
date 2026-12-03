@@ -31,6 +31,27 @@ const Offline = (() => {
     if (!table || offset !== table.length || !high.every((h, i) => h > low[i])) throw Error("LUT 数据不完整");
     return { size, table, low, high };
   }
+  async function parsePLUT(stream) {
+    const raw = new Uint8Array(
+      await new Response(stream.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(),
+    );
+    const size = 33, count = size ** 3 * 3;
+    const header = [80, 76, 85, 84, size, 16, 1, 12];
+    if (raw.length !== header.length + 2 * count || !header.every((v, i) => raw[i] === v))
+      throw Error("无效的 PLUT 33³ 色表");
+    const table = new Float32Array(count);
+    const row = size * 3;
+    for (let start = 0; start < count; start += row) {
+      for (let c = 0; c < 3; c++) {
+        let value = 0;
+        for (let i = start + c; i < start + row; i += 3) {
+          value = (value + raw[8 + i] + (raw[8 + count + i] << 8)) & 65535;
+          table[i] = value / 4095;
+        }
+      }
+    }
+    return { size, table, low: [0, 0, 0], high: [1, 1, 1] };
+  }
   // .cube order is red-fastest. Each axis has independent input-domain bounds.
   function lookup(cube, rgb) {
     const { size, table, low, high } = cube,
@@ -170,6 +191,11 @@ const Offline = (() => {
     if (!filmCache.has(asset.path)) {
       const res = await fetch(asset.path);
       if (!res.ok) throw Error("无法读取胶片色表");
+      if (/\.lut3d\.(gz|bin)$/.test(asset.path)) {
+        const cube = await parsePLUT(res.body);
+        filmCache.set(asset.path, cube);
+        return cube;
+      }
       const text = asset.path.endsWith(".cube.bin")
         ? await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text()
         : await res.text();
@@ -353,7 +379,8 @@ const Offline = (() => {
     const spatial = r.nikon || {};
     return NikonPC.encode0300(
       {
-        base: spatial.version === "0310" ? 1 : spatial.base,
+        base: r.monochrome && r.strength === 100 && !r.warmth ? 0x0d
+          : spatial.version === "0310" ? 1 : spatial.base,
         curve_points,
         curve_raw,
         hue: clamp(hueError / Math.max(0.001, hueWeight) / 5, -3, 3),
@@ -442,6 +469,7 @@ const Offline = (() => {
     stats,
     fit0300,
     parseCube,
+    parsePLUT,
     lookup,
     nikonColor,
     instruction,

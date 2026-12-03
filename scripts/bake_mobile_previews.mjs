@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [
-  pack = path.join(root, "retouch_pipeline/assets/nikon_cloud_pack"),
+  pack,
   destination = path.join(root, "server/static/mobile/nikon_preview.gz"),
 ] = process.argv.slice(2);
 const code = ["np3_browser.js", "offline_engine.js"]
@@ -14,9 +14,14 @@ const code = ["np3_browser.js", "offline_engine.js"]
   .join("\n");
 const { NikonPC, Offline } = Function(code + ";return {NikonPC,Offline}")();
 const chunks = [Buffer.from("PT10")];
-const catalog = JSON.parse(fs.readFileSync(path.join(pack, "catalog.json"), "utf8"));
+const packs = pack ? [pack] : ["nikon_cloud_pack", "nikon_gr_pack"]
+  .map((folder) => path.join(root, "retouch_pipeline/assets", folder));
+const catalog = packs.flatMap((folder) =>
+  JSON.parse(fs.readFileSync(path.join(folder, "catalog.json"), "utf8"))
+    .map((row) => ({ ...row, input: path.join(folder, row.file) })),
+);
 for (const row of catalog) {
-  const spec = NikonPC.parse(fs.readFileSync(path.join(pack, row.file)));
+  const spec = NikonPC.parse(fs.readFileSync(row.input));
   const table = await Offline.compile({ ...Offline.defaults, nikon: spec, strength: 100 }, { styles: {} });
   const id = Buffer.from(row.id);
   const n = table.length;

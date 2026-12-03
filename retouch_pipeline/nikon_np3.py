@@ -144,6 +144,13 @@ def bundled_cloud_recipes():
         yield item, (folder / item["file"]).read_bytes()
 
 
+def bundled_gr_recipes():
+    """Yield the GR recipes with their source names and original 0310 files."""
+    folder = Path(__file__).parent / "assets/nikon_gr_pack"
+    for item in json.loads((folder / "catalog.json").read_text(encoding="utf-8")):
+        yield item, (folder / item["file"]).read_bytes()
+
+
 def limit(value, low, high):
     return max(low, min(high, round(value)))
 

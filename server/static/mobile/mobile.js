@@ -3,12 +3,12 @@ const $ = (id) => document.getElementById(id);
 const categories = {
   all: "全部",
   favorites: "收藏",
-  cinema: "电影感",
-  vintage: "复古胶片",
-  fresh: "清新日系",
-  portrait: "人像暖调",
-  color: "色彩负片",
-  film: "胶片 LUT",
+  cloud: "尼康云创",
+  fuji: "富士胶片",
+  kodak: "柯达胶片",
+  cinestill: "电影 CineStill",
+  gr: "理光 GR",
+  mono: "黑白胶片",
   imported: "我的导入",
 };
 const catalog = { styles: {}, film_luts: [] };
@@ -66,7 +66,8 @@ function button(label, fn, className) {
   return node;
 }
 function matches(row, key) {
-  return key === "all" || (key === "favorites" ? favorites.has(row.id) : row.category === key);
+  return key === "all" || (key === "favorites" ? favorites.has(row.id)
+    : row.category === key || row.categories?.includes(key));
 }
 function pills(id, selected, change) {
   $(id).replaceChildren(
@@ -86,7 +87,7 @@ function recipe(row, editing = false) {
     warmth: editing ? +$("warmth").value : 0,
     nikon: row?.spec,
     cube: row?.cube,
-    film: row?.category === "film" ? row.id : null,
+    monochrome: row?.monochrome,
   };
 }
 function tone(row, input) {
@@ -149,7 +150,7 @@ function drawLibrary() {
     .filter(
       (r) =>
         matches(r, libraryCategory) &&
-        [r.name, r.creator, r.file, ...r.tags, ...r.scenes].join(" ").toLowerCase().includes(query),
+        [r.name, r.name_en, r.creator, r.file, ...r.tags, ...r.scenes].join(" ").toLowerCase().includes(query),
     )
     .sort((a, b) => Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
   $("count").textContent = visible.length + " 套";
@@ -312,7 +313,7 @@ async function savePC(row, editing) {
     recipe(row, editing),
     catalog,
     null,
-    row?.spec?.name || row?.name || "PicTune",
+    row?.spec?.name || row?.name_en || row?.name || "PicTune",
   );
   await saveBlob(new Blob([bytes], { type: "application/octet-stream" }), "PICCON01.NP3");
   toast("复制到 SD 卡 NIKON/CUSTOMPC，在 Z30 管理优化校准中载入");
@@ -786,29 +787,9 @@ async function init() {
   }));
   const luts = await Promise.all(
     films.map(async (row) => {
-      const res = await response(row.path),
-        cube = Offline.parseCube(
-          await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text(),
-        );
-      return {
-        ...row,
-        cube,
-        previewGrid: cube.table,
-        file: row.id + ".cube",
-        creator: "GlassMeter · Glass Works",
-        category: "film",
-        tags: ["胶片 LUT"],
-        scenes: [
-          {
-            "kodak-portra-400": "肤色 · 人像",
-            "fuji-velvia-50": "风光 · 山野",
-            "cinestill-800t": "街景 · 夜色",
-            "kodak-gold-200": "日光 · 街拍",
-            "kodak-ektar-100": "旅行 · 风景",
-            "fuji-provia-100f": "自然 · 日常",
-          }[row.id],
-        ],
-      };
+      const res = await response(row.path);
+      const cube = await Offline.parsePLUT(res.body);
+      return { ...row, cube, previewGrid: cube.table };
     }),
   );
   filters.push(...nikon, ...luts);

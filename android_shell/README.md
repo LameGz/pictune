@@ -6,8 +6,8 @@
 
 ## 离线套色与导出
 
-- 「滤镜」可从相册选图，或用风光、人像、街景样片试玩。内置 32 套尼康云创 NP3 和 6 套 GlassMeter 33³ LUT。长按预览可看原图，也可打开分屏并拖动分界线。浓淡默认 100%，明暗、冷暖在「微调」内。
-- 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。配方署名见 [来源清单](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)。
+- 「滤镜」可从相册选图，或用风光、人像、街景样片试玩。65 套内置滤镜包含 32 套尼康云创 NP3、3 套理光 GR 风格 NP3 和 30 卷 GlassMeter 33³ sRGB LUT。按富士、柯达、CineStill、理光 GR 或黑白分类筛选。长按预览可看原图，也可打开分屏并拖动分界线。浓淡可调 0–100%，明暗、冷暖在「微调」内。
+- 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
 - Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。
 - 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。0310 灵活色彩和胶片色表会拟合为 Z30 兼容的 0300 曲线、饱和度与色相，手机渲染与机内显影可能有差异。
 
@@ -40,11 +40,12 @@ python -m retouch_pipeline serve --host 0.0.0.0 --port 8891
 ```sh
 cd android_shell
 npm ci
-npm run prepare:android
 npm run apk
 ```
 
 原生工程在 `android_shell/android/`，调试 APK 在 `android_shell/android/app/build/outputs/apk/debug/app-debug.apk`。首次 Gradle 编译需要联网取得依赖。
+
+更新滤镜资源时，在仓库根目录运行 `node scripts/bake_mobile_previews.mjs`。可用 `python scripts/sync_film_pack.py --check` 对照上游 30 份原始色表验证误差，或加 `--source-dir` 使用本地保存的原始文件。胶片色表在仓库里以 `.lut3d.gz` 保存，静态包和 APK 中以 `.lut3d.bin` 保存相同的 gzip 字节，供离线引擎直接解压。
 
 ## 网页与主屏安装
 
