@@ -1,168 +1,235 @@
-# PicTune Pocket · 尼康滤镜
+<div align="center">
 
-**安卓 APK**　在 [APK 构建记录](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml) 打开成功的运行，下载 Artifacts 下的 `PicTune-Pocket-Android`，解压后在手机上安装 `PicTune-Pocket-Android.apk`。首次安装时允许当前文件管理器安装应用。仓库维护者可用 **Run workflow** 构建当前分支。
+<img src="server/static/icon-192.png" width="88" height="88" alt="PicTune Icon" />
 
-**离线套色**　打开照片或试一张样片，从 65 套内置滤镜选一套。内含 32 套尼康云创、3 套理光 GR 配方和 30 卷 GlassMeter 33³ 胶片 LUT。长按看原图，拖动浓淡，保存原尺寸 JPG，或导出 Z30 的 `PICCON01.NP3`。云创库支持分类、收藏、搜索和导入。 [尼康云创](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR](retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 胶片](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
+# PicTune
 
-**Z30 无线传图**　开启相机 Wi-Fi，手机连上相机热点后，在 APK 的「同步」点「连接 Z30 相机」。点相机缩略图进入滤镜，或开启「边拍边传」，让新照片拍完自动打开。Windows 可在 `/mobile/#sync` 使用运行在本机的 PicTune 服务连接相机。支持 USB-C 读卡器和电脑 USB 同步。 [连接与配对步骤](android_shell/README.md#z30-wi-fi-直连)
+**专为尼康 Z30 与安卓摄影玩家打造的一体化「离线滤镜 APK · 无线传图 · 自建尼康云创 · AI 后期工作台」**
 
-**网页入口**　启动现有服务后访问 `/mobile/`。桌面专业版位于 `/studio`。独立静态包用 `python scripts/build_mobile_app.py` 生成到 `dist_mobile/`。安装、PWA、局域网和本地打包步骤见 [安卓使用指南](android_shell/README.md)。
+[![Build Android APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml/badge.svg)](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)
+![Android APK](https://img.shields.io/badge/Android%20APK-~8.08%20MB%20离线可用-3DDC84?logo=android&logoColor=white)
+![Offline Filters](https://img.shields.io/badge/内置离线滤镜-65%20套%20(8ms%20切换)-0ea5e9)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-173%20Passing-22c55e)
 
-## 桌面专业版 · 光影修图室
+[下载安卓 APK](#-方式一直接装安卓手机-apk推荐) · [Z30 Wi-Fi 无线直连](#-尼康-z30-无线直连与相机同步) · [65 套内置滤镜](#-65-套离线内置滤镜全家桶) · [桌面专业工作台](#-方式二本机-windows-启动完整工作台) · [架构与开发](#-系统架构与项目结构)
 
-拖入照片就能看到第一次调整。选风格、拉滑块、说一句想怎么改，最后用原图尺寸保存。默认「✨ AI 一键变好看」使用 80% 强度，照片和参考图由本机处理，原件始终保留。
+</div>
 
-## 启动
+---
 
-在本目录打开 PowerShell，运行以下命令，然后打开 [本地工作台](http://127.0.0.1:8765)。按 Ctrl+C 结束服务。
+## 为什么做 PicTune？
+
+用尼康 Z30 外出拍照时，痛点往往非常集中：官方传输偶尔掉线、Z30（EXPEED 6）机内刷不进新款尼康云创 `0310` 灵活颜色配方、传统专业修图软件滑块太多太重、外拍没有电脑和网络时没法快速出片。
+
+**PicTune** 把原本分散的三个工作流合而为一：
+
+| 模块 | 核心体验 | 适用场景 |
+|---|---|---|
+| **📱 PicTune Pocket（极简手机 APK）** | 仅 **~8 MB**、**100% 离线可用**。选图 → 刷 **65 套尼康云创 / 理光 GR / 真胶片滤镜**（中位 **8 ms** 切换）→ 长按看原图 → 调浓淡 → 原尺寸高清直存系统相册。 | 外拍随手出片、断网离线修图、小红书/朋友圈极速发图 |
+| **📶 Z30 无线直连 + 多通道同步** | 净室实现 **ISO 15740 PTP/IP** 安卓原生直连（强制绑定 Wi-Fi 网卡 + 8 秒保活 + 电量读取 + **边拍边传**）；同步整合 **USB-C 读卡器** 与 **修复版 Windows USB 同步**（按 EXIF 日期归档、逐字节去重、NEF+JPG 配对）。 | 无电脑无线拉图、USB-C 读卡器导卡、回家插线增量归档 |
+| **🎞️ 自建尼康云创（`.NP3` 双向引擎）** | 手机/网页端直接解析并套用 **`.NP3 (0310 灵活颜色 / 0300 经典)`** 与 **`.NCP`**，支持单文件与 `.zip` 离线导入；全部 65 套滤镜均支持一键拟合导出为 **Z30 机内兼容 `0300` 格式 `PICCON01.NP3`**。 | 让 Z30 玩上全套尼康云创风格，并拷卡写入相机直出 |
+| **🖥️ 桌面专业工作台（可选增强）** | 回家连上 Windows 后端即可解锁：**16-bit 相机 RAW 显影（`rawpy` -2 EV 高光预留）**、**HuiZeng AI 一键变好看**、**参考图一键抄色**、**一句话 AI 修图（OpenAI 兼容 / Ollama）**、**5 套创意设计海报**与 **S0–S6 商业同轴光影质检**。 | RAW 精修、16-bit 无损 TIFF 交付、商业级暗调后期 |
+
+---
+
+## 快速开始
+
+### 📱 方式一：直接装安卓手机 APK（推荐，免配任何环境）
+
+1. 打开本仓库的 [GitHub Actions · Build PicTune Pocket APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)，点击最近一次绿色成功的构建记录。
+2. 在页面底部 **Artifacts** 下载 `PicTune-Pocket-Android`，解压得到 `PicTune-Pocket-Android.apk` 并安装到安卓手机。
+3. 打开即进入极简三栏界面（**滤镜** / **云创库** / **同步**），**无需电脑、无需联网**即可立刻使用全部 65 套滤镜、离线导入 `.NP3`/`.cube`/`.zip`、并导出高清图到 `Pictures/PicTune/`。
+
+> 如需本地自行编译 APK、配置 GitHub Pages 静态部署或 PWA 安装到主屏，请看 [android_shell/README.md](android_shell/README.md)。
+
+---
+
+### 💻 方式二：本机 Windows 启动完整工作台（兼做手机局域网主机）
+
+**环境要求**：Python 3.11+（已在 Windows + Python 3.13 + CPU / 2 GB 显存实测通过）。
 
 ```powershell
+# 1. 安装依赖（相机 RAW 支持可选安装 rawpy）
+python -m pip install -r requirements.txt
+python -m pip install rawpy
+
+# 2. 一键启动服务（默认监听 8765，支持 -Port 指定端口）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_studio.ps1
 ```
 
-可在命令末尾加 `-Port 8877`。当前机器的 Python 3.13 环境已具备依赖。迁移到新环境时先执行 `python -m pip install -r requirements.txt`。也可直接运行 `python -m retouch_pipeline serve --host 127.0.0.1 --port 8765`。
+启动后即可访问：
+- **极简手机滤镜版**：`http://127.0.0.1:8765/mobile/`（同 Wi-Fi 下手机访问 `http://<电脑局域网IP>:8765/mobile/`）
+- **桌面全功能专业版**：`http://127.0.0.1:8765/`（或 `/studio`）
+- **交互式 S0–S6 商业流水线架构图**：`http://127.0.0.1:8765/architecture`
 
-相机 RAW 支持按需安装。Windows Python 3.13 可运行 `python -m pip install rawpy`。未安装时，手机照片与 TIFF 仍可使用。服务启动时会准备三张程序生成的样片。
-
-## V3 光色与本机模型
-
-八张风格卡分别为 AI 一键变好看、柯达 Portra 质感人像、日系清透空气人像、富士 Velvia 电影风光、柯达 Gold 复古胶片、CineStill 青橙电影感、富士 Provia 通透自然和大师同轴商业暗调。另附 Ektar 100，可从专业模式的导入入口选用。
-
-配对 sRGB 分类器按整张照片预测三个有符号系数，融合三张 33³ 基表。在专业模式可查看本版实际使用的引擎。新机器要启用该模型，安装适配本机的 PyTorch，再执行以下命令。此机的两份权重已下载。
+<details>
+<summary>可选：启用本机 AI 一键变好看（HuiZeng Image-Adaptive-3DLUT，约 2.3 MB 权重）</summary>
 
 ```powershell
 python -m pip install torch
 python scripts/download_ai_lut.py
 ```
 
-权重保存在 Git 忽略的 `models/adaptive_3dlut/`，应用运行时不联网下载。缺少权重或 PyTorch 时自动使用本地 Auto，通过 P1/P50/P99、对数平均亮度与调色后的二次测光校准黑白场。分类器代码按 Apache-2.0 使用。FiveK 图像有研究使用条款，公开仓库只包含下载器；如需分发模型或用于商业产品，需单独落实权重授权。[HuiZeng 上游](https://github.com/HuiZeng/Image-Adaptive-3DLUT) · [代码许可](retouch_pipeline/assets/Image-Adaptive-3DLUT-LICENSE.txt) · [FiveK 数据说明](https://data.csail.mit.edu/graphics/fivek/)
+权重默认保存在 `.gitignore` 忽略的 `models/adaptive_3dlut/`，应用运行时不联网；未下载权重或未安装 PyTorch 时自动无缝切换为纯本地 Auto 测光闭环。
 
-六张 GlassMeter 显示域胶片表随仓分发，署名 TrondW，采用 CC BY 4.0。暗房自动测光参考 LUMEN RAW 和 LightCraft 的测量思路，四区蒙版和高光校准参考 darktable 的设计。局部影调、OKLCh 八色调节、双色轮与 OKLab 协方差迁色使用本地实现。[胶片来源和许可](retouch_pipeline/assets/film_luts/ATTRIBUTION.md) · [开源调研与实现依据](docs/open_source_wheels_research.md)
+</details>
 
-已显影 JPG/PNG 沿用原白点。真 RAW 或原始线性峰值超过 1.02 时启用场景显示变换，0.18 中灰保持不变。普通照片的防裁切只作用于调整后超过 0.96 且超过原峰值的像素。胶片、手动影调和参考图仍可按创作意图改变亮度。代理使用 RGB8 三线性查表，TIFF 使用原尺寸 float32 三线性插值，最后量化为 16 位。
+---
 
-## 第一次修照片
+### 🌐 方式三：零后端纯静态离线部署（GitHub Pages / Cloudflare Pages）
 
-1. 拖入或粘贴照片，也可直接点山湖、人像或静物样片。照片打开后就能拖动中间的线比较前后效果。
-2. 点一种风格。效果太浓就把「效果浓淡」向左拉，画面太暗就把「整体明暗」向右拉，想要日落的感觉就增加「冷暖氛围」。
-3. 展开「🎨 参考图抄色」，拖入样片，用「抄色强度」控制迁移程度。清除、撤销和重做均保留历史版本，点「原图无修」可随时看原片。
-4. 点击「天空更蓝」，或输入「天空更有层次，人脸自然红润一点」。每次修改都可撤销、重做。拖动同一滑块，松手算一步。
-5. 点「100% 细节」，再点画面上的位置，并排查看原尺寸的同一块纹理。日常分享选「保存高清照片 (JPG)」，继续后期可选 16-bit RGB TIFF。两种格式均采用 sRGB。
-
-相机 RAW 包括 NEF、CR2、CR3、ARW、DNG、RAF、ORF、RW2，具体机型和压缩格式取决于 LibRaw。直接显影会为高光预留约两档浮点空间，画面中的实际高光由素材决定。内嵌 JPEG 回退时，界面会说明高光余量受限，导出尺寸以可读预览为准。
-
-## 专业模式与商业质检
-
-右上角的专业模式包含 AI 查表、四区影调、去灰与清晰度、颗粒、八色调节、双色轮、显影、强制场景、同轴光场、天空/水面/植被分区、三频人像、肤色护栏和显示曲线。可上传标准红色通道最快变化的三维 `.cube`，在显示 sRGB 域调节强度。自动场景依赖本机图像信号，可在识别错误时手动切换；外景人像同时使用两类分区。
-
-会话保留原文件和长边至多 1280px 的线性代理。风光和肤色的大尺度变化在较小分析网格上计算，再应用到当前分辨率；人像细节在当前分辨率以单位增益回注。商业模式先显示交互预览，浏览器随后请求该版本的完整 S0–S6 校样，过时结果自动丢弃。商业导出对原尺寸重新执行全部门禁，需要复核时返回具体指标。CLI 另提供待复核校样。
-
-## 一句话修图与 API 设置
-
-「接入 AI API」可填写兼容 Chat Completions 的 Base URL、模型名称和密钥。可使用 OpenAI、DeepSeek、通义、支持兼容接口的 Gemini / Claude 代理，或本机 Ollama（默认地址 `http://localhost:11434/v1`，模型名填写本机已加载的模型）。保存前可点「测试连通性」。
-
-| 隐私档位 | 模型收到的内容 |
-|---|---|
-| 纯本地 | 本机规则解释指令，无网络请求 |
-| 仅发统计 | 文字指令、当前配方、场景和直方图，不含图片、文件名和 EXIF |
-| 768px 预览 | 上述信息加一张重新编码的预览。需使用支持图片输入的模型，可选一次修改后复看 |
-
-密钥保存在页面和本机会话内存，只作为请求头发送至配置的模型服务。模型只返回受限的参数修改，数值越界由本机限幅。超时、错误格式或服务不兼容时，使用本地规则。测试连通性只发简短文字。浏览器刷新会清空页面状态，当前进程按最近使用顺序保留六个活动会话。
-
-### 工作台接口（V3 沿用 /api/v2）
-
-| 方法和路径 | 输入或返回 |
-|---|---|
-| POST `/api/v2/session` | multipart 字段 `image`，或表单字段 `demo_type=landscape/portrait/commercial`，二选一 |
-| POST `/api/v2/session/{sid}/update` | JSON 局部配方，如 `{"preset_id":"film_warm","warmth":15}` |
-| POST `/api/v2/session/{sid}/preview?revision=N` | 拖动中的临时预览，输入同上，松手后由 update 提交一步历史 |
-| POST `/api/v2/session/{sid}/instruct` | `{"text":"天空更蓝一些"}`，返回说明、区域与实际驱动方式 |
-| POST `/api/v2/session/{sid}/undo`、`redo` | 移动历史位置，返回当前配方与预览 |
-| POST `/api/v2/session/{sid}/export?format=jpg` | 返回原尺寸文件；也接受 `tiff16`，商业待复核返回 HTTP 409 和报告 |
-| POST、DELETE `/api/v2/session/{sid}/reference` | 上传表单字段 `file`、可选 `strength=0..100`，或清除参考图。后续用 update 修改 `reference_strength` |
-| GET `/api/v2/presets`、`/api/v2/presets/{preset}/thumbnail.jpg` | 八张卡的名称和实际渲染缩略图 |
-| POST `/api/v2/session/{sid}/lut` | 上传字段 `file`，LUT 随配方可撤销 |
-| GET `/api/v2/session/{sid}/qa?revision=N` | 复核对应商业代理版本，返回带报告的预览；版本过期返回 null |
-| GET `/api/v2/session/{sid}/detail?x=.5&y=.5`、`layer/{name}` | 原尺寸双图局部；当前场景的诊断图层 |
-| POST `/api/v2/api-config/test`、`/api/v2/session/{sid}/api-config` | 测试或保存 `base_url, model, api_key, privacy, second_look`，响应不含密钥 |
-
-旧风格 ID 继续可用。smart_natural 对应 ai_auto，cinematic_landscape 对应 velvia_landscape，fresh_portrait 对应 fresh_jp_portrait，editorial_portrait 对应 portra_portrait，film_warm 对应 gold_film。响应返回当前规范 ID。
-
-创建和编辑结果包含 `session_id`、`recipe`、`revision`、`preview`、`render_ms` 和撤销/重做状态。创建结果另含原始预览 `original`、尺寸与来源状态。图像 URL 使用内联 JPEG。并发调用同一会话的修改会串行提交。
-
-## 兼容商业流水线和命令行
-
-```powershell
-python -m retouch_pipeline demo -o runs/smoke_demo
-python -m retouch_pipeline run "D:\素材\琥珀瓶.tif" -o runs/bottle --theta-deg auto
-python -m retouch_pipeline run "D:\素材\琥珀瓶.tif" -o runs/manual --theta-deg 25 --feather-width-pct 65 --subject-mask "D:\素材\瓶身蒙版.png"
-python -m retouch_pipeline batch "D:\素材\待处理" -o runs/batch
-python -m retouch_pipeline run --help
-pytest -v
+```bash
+python scripts/build_mobile_app.py
+# 生成完全自包含的 dist_mobile/（约 3.6 MB），可直接托管到任意 HTTPS 静态站点
+python -m http.server 8890 --directory dist_mobile
 ```
 
-批处理读取输入目录顶层的支持格式，每个文件单独建输出目录，保留原扩展名以区分同名图。运行退出码 0 表示放行，2 表示存在待复核校样，批次中有文件处理出错时为 3。对同一输出目录重跑会更新该目录的处理结果。需要保留多版时使用不同的 `-o` 目录。
+---
 
-| 参数 | 范围 | 默认值 |
-|---|---|---|
-| `--lowpass-radius-pct` | 短边的 0.3–2% | 0.8 |
-| `--theta-deg` | auto 或 0–360°，0° 向右，90° 向下 | auto |
-| `--feather-width-pct` | 投影跨度的 40–80% | 60 |
-| `--dark-ev` / `--bright-ev` | −2.5 至 −0.5 / +0.25 至 +1.5 EV | −1.6 / +0.8 |
-| `--sculpt-limit-ev` / `--subject-bias-limit-ev` | 0–0.25 / 0–0.03 EV | 0.18 / 0.03 |
-| `--dehaze-strength` / `--midtone-compress-pct` | 0–0.25 / 0–20% | 0.12 / 10 |
-| `--enable-cleanup` | 开关，允许主体外小面积微修补 | 关闭 |
-| `--max-retries` | 0–3 次，首轮另计 | 3 |
-| `--backend` | fast / ai | fast |
+## 📶 尼康 Z30 无线直连与相机同步
 
-输入支持 8/16 位 RGB 或灰度 JPG、PNG、WebP、TIFF，以格式本身支持的位深为准。导入时校正 EXIF 方向；无配置文件时按 sRGB 解释，嵌入的其他 RGB ICC 通过本地 LittleCMS 的采样变换转入 sRGB。输出是 RGB，透明通道不参与处理。相机 RAW 请先显影为 RGB TIFF。外部主体蒙版用白色表示主体，黑色表示环境，方向校正后须与输入尺寸一致。
+### 1. 手机 Wi-Fi 无线直连 Z30（出门免线、免读卡器）
+1. 在 Z30 机身菜单开启 **「连接至智能设备 → Wi-Fi 连接 → 建立 Wi-Fi 连接」**。
+2. 安卓手机连接相机热点（提示“当前网络无法访问互联网”时选择**保持连接**）。
+3. 打开 PicTune Pocket 进入 **「同步」**，点击 **「连接 Z30 相机」**（默认 `192.168.1.1:15740`，内置 Android `Network.bindSocket()` 强制绑卡与 8 秒保活心跳）。
+4. 按拍摄日期浏览缩略图，点选照片自动拉取 FullHD 预览（或切换拉取 JPG 原图）直进滤镜页；开启 **「⚡ 边拍边传」** 后，相机每按一次快门即自动在手机弹出套色。
 
-## 流水线与质检
+### 2. USB-C 读卡器 & Windows 电脑同步（合并修复版 `CameraSync`）
+- **手机外拍插读卡器**：APK 内置原生 `CameraFolderPicker`（Android SAF），直接选中 SD 卡 `DCIM/` 目录按拍摄日选片套滤镜。
+- **回家插线连电脑**：在电脑端「同步」页一键扫描 Windows USB MTP 相机（免驱兼容 Z30，采用独立暂存目录 + 预期字节/句柄校验彻底避免重名误删与大图截断，按 EXIF 拍摄日归档、按大小+逐字节幂等去重、自动配对 NEF+JPG）。
+- **新款 Z 机身（Z8 / Z9 / Zf / Z6III / Z50II）**：后端内置轻量 `pyftpdlib`（MIT）FTP/FTPS 收件箱，支持机内原生无线自动传图并通过 SSE 实时推上屏。
 
-S0 在 float32 线性光中用引导滤波拆分底图和只读有符号残差。S1 估计主体、保护区、相对深度、法线和主光方向。S2 校准低频底图。S3 只根据主轴投影生成曝光场。S4 在受保护的主体内部做零均值附近的低频塑形。S5 处理影调、预留裁切余量并加回纹理。S6 检查 13 条红线和规格中的 10 条附加约束。工作台顶部可打开原始架构图，`/api/spec` 提供阈值定义。
+---
 
-- `pass` 表示所有适用门禁通过，输出含 sRGB ICC 的三通道无损 `final_16bit.tif`。
-- `retry` 出现在尝试日志，表示按失败项从 S3、S4 或 S5 重算下游，再执行整套 QA。
-- `review` 表示须人工核对。保留 `proof_review_16bit.tif` 校样和可视化结果。自动方向置信度低时可改选主光角度，主体识别有偏差时可提供外部蒙版再处理。
-- R01、R03、R07、R08 是语义异常初筛。单图的反射、地面、深度和法线均为估计结果。数值通过表示没有检出相应疑点。结构 SSIM 按局部归一化后亮度的结构分量评估，取有效主体、环境及轮廓区域中最低值。
-- `contrast_gain` 比较相同有效区域的 P90/P10 光比变化，单位 EV。`global_cross_error` 检查解析全局场横向一致性，`transverse_spread` 检查实际合成曝光场。`new_clip_fraction` 与覆盖率字段按 **百分数** 记录，例如 0.05 表示 0.05%。
-- `qa_report.json` 包含配置、方向置信度、实测值、阈值、区域、回调阶段、后端说明和历次尝试。`cleanup_mask_xy` 用原尺寸像素坐标记录实际修补点。`axis_profile.json` 存放归一化位置及主轴、横轴 EV 样本。两张预览和三张诊断图均为 PNG。
+## 🎞️ 65 套离线内置滤镜全家桶
 
-## 后端与接口
+所有 30 卷 33³ 胶片色表均以 **12-bit 定点 + 16-bit 差分 gzip（`.lut3d.gz`）** 紧凑打包，总计仅 **1.77 MB**（与原始 ASCII `.cube` 最大误差仅 `0.00012`，浏览器解码 `< 4.2 ms`）：
 
-`fast` 用中心先验、LAB 显著性和缩略图 GrabCut 完成商业主体分割。`ai` 是本地模型扩展接口。Python 调用 `run_pipeline(..., ai_provider=provider)` 时，提供器接收缩略图 float32 sRGB 数组，返回同宽高的 0–1 主体软蒙版。缺少提供器或提供器报错时切换为 fast，并写入原因。CLI 和旧接口可直接传入外部主体蒙版。
+| 分类 | 数量 | 包含代表风格 | 来源与许可 |
+|---|---:|---|---|
+| **尼康云创 `.NP3`** | 32 | `AirGreen_Gunji`、`Japanesque_Arashida`、`24Look`、`Filmic_Fabio`、`MOSS_Nagisa`、`QUIET_Nagisa`、`VINTAGEPort_Fuji`、`Hidamari_Haruka` 等 | [Timor88/NikonNP3](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)（个人离线自用） |
+| **理光 GR `.NP3`** | 3 | `GR Positive Film（正片）`、`GR Negative Film（负片）`、`GR Bleach Bypass（漂白）` | [yunmin311/nikon-np3-recipes](retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md)（署名可用） |
+| **富士胶片 33³** | 7 | `富士业务卷 Industrial 100`、`Pro 400H`、`Superia X-TRA 400`、`Provia 100F`、`Velvia 50/100`、`Acros 100 II` | [GlassMeter](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)（CC BY 4.0） |
+| **柯达胶片 33³** | 13 | `Portra 160/400/800`、`Gold 200`、`ColorPlus 200`、`UltraMax 400`、`Ektar 100`、`Ektachrome E100`、`Tri-X 400`、`T-Max`、`Double-X` | [GlassMeter](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)（CC BY 4.0） |
+| **CineStill 33³** | 3 | `CineStill 50D`、`CineStill 400D`、`CineStill 800T` | [GlassMeter](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)（CC BY 4.0） |
+| **伊尔福黑白 33³** | 7 | `HP5 Plus 400`、`FP4 Plus 125`、`Delta 100/400/3200`、`Pan F 50`、`XP2 Super 400` | [GlassMeter](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)（CC BY 4.0） |
 
-工作台使用 OpenCV 自带接口做人脸定位。支持级联的版本使用包内的 OpenCV Haar XML（授权在文件头）；本机 OpenCV 5 使用随项目提供的 OpenCV Zoo YuNet 2023mar，授权见 `retouch_pipeline/YuNet-LICENSE.txt`。另有肤色区域检测和几何保护区，无需下载其他权重。
+### 导出给尼康 Z30 机内直出
+在手机或网页点击 **「导出 Z30 .NP3」** 生成 `PICCON01.NP3`（标准 `0300` 格式），拷入相机 SD 卡 `NIKON/CUSTOMPC/` 目录，在 Z30 菜单进入 **「拍摄菜单 → 管理优化校准 → 载入/保存 → 从存储卡复制到照相机」** 即可机内直出使用。
 
-| 请求 | 用法 |
-|---|---|
-| GET `/`、`/architecture` | 工作台、架构图 |
-| GET `/api/health`、`/api/spec` | 本机运行环境、流水线契约 |
-| POST `/api/demo` | JSON 配置对象，例如 `{"theta_deg":"auto"}` |
-| POST `/api/retouch` | multipart 字段 `image`、可选 `subject_mask`、JSON 字符串 `params` |
-| GET `/api/jobs/{job_id}/files/{filename}` | 获取响应中列出的产物 |
+---
 
-Web 运行数据保存在项目的 `runs/<job_id>/` 下。任务串行计算以限制峰值内存，原始上传与内部文件只保存在本地任务目录。接口响应包含 `job_id`、产物 URL 映射 `files` 与完整 `qa_report`。
+## 🖥️ 桌面专业工作台亮点
 
-## 实拍验收
+当你在电脑打开 `/`（或 `/studio`）时，除了 65 套滤镜外还提供完整非破坏性后期工具链：
+- **真 16-bit 相机 RAW 显影**：基于 `rawpy` / LibRaw，支持 `NEF / CR2 / CR3 / ARW / DNG / RAF / ORF / RW2`，解码时预留 `-2 EV` 浮点高光余量，经场景参考 Sigmoid / Filmic 平滑压缩；普通 JPG 严格保持原始白点绝不压灰。
+- **零术语小白调色 + 专业抽屉**：默认仅露风格卡、3 滑块、参考图一键抄色（OKLab MKL 最优传输 + 肤色保护）和一句话修图；右上角可展开 8 通道 HSL、四区影调、双色轮、风光分区、人像三频（1.0× 毛孔锁定）与 `.cube` LUT。
+- **可插拔 AI API（三档隐私保护）**：兼容 OpenAI / DeepSeek / 通义千问 / Gemini 兼容代理 / 本地 Ollama，支持 **纯本地离线 / 仅发直方图统计 / 发去 EXIF 的 768px 预览**；顶部 **「🎨 创意海报」** 内置 5 套海报风格模板并支持接入 Image 2.5 中转站出图。
+- **S0–S6 商业同轴大光影流水线**：支持命令行单张/批处理及 13 条红线自动化质检与最多 3 次参数回调。
 
-运行 `python -m pytest -q` 验证商业门禁、工作台 API、真实照片上的风格差异、肤色和位深。测试夹具的 Grace Hopper 肖像为 James S. Davis 拍摄的美国海军官方照片，此处从 Matplotlib 样片缩小重编码。[海军影像馆](https://www.history.navy.mil/content/history/nhhc/our-collections/photography/numerical-list-of-images/nhhc-series/nh-series/NH-96000/NH-96919-KN.html) · [Matplotlib 样片](https://github.com/matplotlib/matplotlib/blob/main/lib/matplotlib/mpl-data/sample_data/grace_hopper.jpg)
+---
 
-本机对照图和逐轮耗时位于 `runs/v3_visual_proof/`。复现时提供 CURL 的 `adobe5k_dpe/curl_example_test_input` 目录（相邻目录应有同名输出样片），可另传一张本机 NEF。照片、参考图和派生成片保存在本地。[CURL 样片](https://github.com/sjmoran/CURL/tree/master/adobe5k_dpe)
+## 🏗️ 系统架构与项目结构
 
-```powershell
-python scripts/v3_visual_proof.py "路径/curl_example_test_input" --raw "路径/相机底片.NEF"
+```mermaid
+flowchart LR
+  subgraph Camera["相机与素材来源"]
+    Z30W["尼康 Z30 Wi-Fi\n(ISO 15740 PTP/IP)"]
+    SD["USB-C SD 读卡器\n(Android SAF)"]
+    USB["Windows USB / FTP\n(修复版 CameraSync)"]
+  end
+
+  subgraph Mobile["PicTune Pocket · 安卓 APK / 离线 PWA (~8 MB)"]
+    MUI["极简 3-Tab 手机端\n滤镜 · 云创库 · 同步"]
+    JSE["纯前端离线引擎\n33³ .lut3d.gz · NP3/NCP 解析\nIndexedDB · 8ms 实时预览"]
+    NAT["Capacitor 原生桥\nNikonPtpWifi · PhotoExport\nCameraFolderPicker"]
+  end
+
+  subgraph Desktop["可选：Windows / NAS 增强后端 (FastAPI)"]
+    LIB["SQLite 持久照片库\nEXIF 归档 · 逐字节去重 · SSE"]
+    ENG["32-bit 线性光引擎\nrawpy RAW · HuiZeng AI LUT\n暗房 · 人像三频 · S0-S6 QA"]
+    NP3["Python 尼康 NP3 双向引擎\n0310 / 0300 / NCP"]
+  end
+
+  Z30W --> NAT
+  SD --> NAT
+  NAT <--> MUI
+  MUI <--> JSE
+  USB --> LIB
+  Z30W -.-> LIB
+  MUI -. "局域网 / Tailscale 可选联机" .-> LIB
+  LIB <--> ENG
+  LIB <--> NP3
 ```
 
-脚本生成 AI 前后对比、胶片四宫格、参考图三联图，并在提供 RAW 时生成额外对比、实测代理处理与完整 TIFF 导出耗时。对照图旁的 `measurements.json` 记录素材、分辨率、各风格相对原图的像素变化、全黑或全白新增比例及实际位深。
+<details>
+<summary>📂 目录结构一览</summary>
 
-## Z30、尼康云创与安卓离线工作台
+```text
+pictune/
+├── retouch_pipeline/          # 核心 Python 引擎
+│   ├── nikon_ptpip.py         # 净室 ISO 15740 尼康 Wi-Fi PTP/IP 客户端
+│   ├── camera_sync.py         # 修复版 Windows Shell USB MTP + 目录 + FTP 同步
+│   ├── library.py             # SQLite 持久照片库、逐字节去重与 SSE 广播
+│   ├── nikon_np3.py           # 尼康 .NP3 (0310/0300) & .NCP 双向编解码与拟合
+│   ├── raw_io.py / color.py   # rawpy -2EV 显影、OKLab、CubeLUT / .lut3d.gz
+│   ├── darkroom.py            # 四区影调、8 通道 HSL、双色轮、去灰与清晰度
+│   ├── adaptive_lut.py        # HuiZeng Image-Adaptive-3DLUT 推理封装
+│   ├── color_transfer.py      # 纯 NumPy OKLab MKL 参考图抄色
+│   ├── creative_posters.py    # 5 套创意海报模板与 Image 2.5 中转客户端
+│   ├── stage0..stage6_*.py    # S0–S6 商业同轴光影与 13 条红线 QA 闭环
+│   └── assets/                # 30 卷紧凑胶片 LUT + 3 套 GR + 32 套尼康云创 NP3
+├── server/
+│   ├── app.py / studio.py / sync_cloud.py   # FastAPI 服务与全量 REST/SSE 接口
+│   └── static/
+│       ├── mobile/            # 极简 3-Tab 手机版前端（APK & PWA 首页）
+│       ├── np3_browser.js     # 纯浏览器端 .NP3/.NCP/ZIP 解析与 Z30 导出
+│       ├── offline_engine.js  # 纯浏览器端 .lut3d.gz 与 NP3 8ms 实时渲染
+│       └── index.html         # 桌面全功能专业工作台
+├── android_shell/             # 极简 Capacitor Android 壳与原生 Java 插件
+│   └── native/                # NikonPtpWifi.java / PhotoExport.java / CameraFolderPicker.java
+├── scripts/                   # 离线打包、胶片压缩、预览烘焙与实拍对照脚本
+├── .github/workflows/         # 自动构建 Android APK & 部署 GitHub Pages
+├── docs/                      # 技术调研、架构蓝图与审计报告
+└── tests/                     # 173 项全栈自动化测试（含无头手机断网实测）
+```
 
-- **照片库**支持按拍摄日或收藏筛选，标记 RAW + JPG 配对。点照片进入修图台，修改会保存到照片库。联机时可通过 Wi-Fi PTP/IP、USB 或电脑上的 DCIM 目录导入 Z30 原片。无线导入接口用 `POST /api/v2/sync/ptpip/import` 提交相机照片句柄，例如 `{"handles":[16,24]}`。接口按文件字节去重，新增照片随同步事件刷新。FTP 收件箱供具备 FTP 发送功能的相机使用。
-- **修图台**在手机和桌面共用。同源或配置的主机可用时，保留 RAW 显影、HuiZeng AI、VLM、专业抽屉、海报和 TIFF。独立运行时，用浏览器支持的照片格式、本地风格、六张 GlassMeter 色表、尼康配方、OKLab 参考图抄色和中文指令修图。支持原尺寸 JPG、撤销、重做和细节查看。照片原件、最近编辑和导入配方保存在当前浏览器的 IndexedDB。
-- **尼康云创**可导入 NP3（0300 / 0310）、NCP 或 ZIP，预览曲线并套用。下载原件保留原始字节。导出 Z30 机内版会生成 `PICCON01.NP3`，拷入 SD 卡 `NIKON/CUSTOMPC`，在 Z30 的「管理优化校准 → 载入/保存」中载入。灵活颜色、参考图和胶片 LUT 转换为经典优化校准时会近似拟合。
-- **同步与设置**显示当前运行模式，也可填写电脑主机并测试连接。浏览器安装 PWA 前需用 HTTPS 或 localhost 完成首次缓存。用安卓壳可在第一次打开时就断网编辑。
+</details>
 
-在根目录运行 `python scripts/build_offline_web.py` 即可生成 `dist_offline/`。可用 `python -m http.server 8890 --directory dist_offline` 在本机验证，或将目录内容部署到 HTTPS 静态站。手机安装、三条命令打 APK、Tailscale 与跨源配置见 [安卓使用指南](android_shell/README.md)。
+<details>
+<summary>⌨️ CLI 命令行与核心 REST API 速查</summary>
 
-浏览器验收使用 Python Playwright 和无头 Edge（Windows）。其他平台运行 `python -m playwright install chromium`。执行 `python -m pytest -q` 会同时验证后端、静态子路径部署和断网后的实际导出。
+```powershell
+# 运行全部 173 项自动化测试（含后端、PTP/IP 模拟相机、离线浏览器实测）
+python -m pytest -q
+
+# 打包极简手机纯静态离线包 dist_mobile/
+python scripts/build_mobile_app.py
+
+# 商业同轴 S0–S6 命令行单张 / 批量处理
+python -m retouch_pipeline run "照片.tif" -o runs/out --theta-deg auto
+python -m retouch_pipeline batch "输入目录" -o runs/batch
+```
+
+| 路由分组 | 关键端点（前缀 `/api/v2`） |
+|---|---|
+| **Z30 无线与同步** | `POST /sync/ptpip/connect` · `GET /sync/ptpip/photos` · `POST /sync/ptpip/import` · `GET /sync/usb/devices` · `POST /sync/usb/import` · `POST /sync/folder` · `GET /sync/events` (SSE) |
+| **持久照片库** | `GET/POST /library/assets` · `GET /library/dates` · `POST /library/assets/{id}/open` · `PATCH/DELETE /library/assets/{id}` |
+| **尼康云创配方** | `GET /nikon/recipes` · `POST /nikon/recipes/import` · `POST /session/{sid}/apply-np3/{id}` · `POST /session/{sid}/export-np3` |
+| **工作台调色** | `POST /session` · `POST /session/{sid}/update` · `POST /session/{sid}/instruct` · `POST /session/{sid}/reference` · `POST /session/{sid}/export?format=jpg\|tiff16` |
+| **创意海报** | `GET /creative/styles` · `POST /creative/prompt` · `POST /creative/generate` |
+
+</details>
+
+---
+
+## 致谢与开源授权边界
+
+本项目严格区分核心代码与第三方素材授权，便于个人自用与后续合规裁剪：
+
+- **核心工程与算法**：本仓库自研代码、净室 ISO 15740 PTP/IP 实现、暗房/MKL 迁移与 `.NP3` 编解码器均为开源实现；设计参考了 `LUMEN RAW`（MIT）、`LightCraft`（MIT/Apache-2.0）、`ssssota/nikon-flexible-color-picture-control`（MIT）、`b-z/Nikon-Recipes-to-LR-Profiles`（MIT）与 `darktable`。
+- **GlassMeter 30 卷胶片 LUT（`retouch_pipeline/assets/film_pack/` & `film_luts/`）**：署名 **TrondW / GlassMeter**，采用 **CC BY 4.0**，详见 [ATTRIBUTION.md](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)。
+- **理光 GR 原生 `.NP3`（`retouch_pipeline/assets/nikon_gr_pack/`）**：源自 **yunmin311/nikon-np3-recipes**，保留署名说明，详见 [ATTRIBUTION.md](retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md)。
+- **尼康云创 32 套 `.NP3`（`retouch_pipeline/assets/nikon_cloud_pack/`）**：整理自 **Timor88/NikonNP3** 社区合集，仅作个人学习与离线体验，详见 [NOTICE.md](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)。
+- **可选研究权重（不随仓分发）**：`HuiZeng/Image-Adaptive-3DLUT` 代码遵循 [Apache-2.0](retouch_pipeline/assets/Image-Adaptive-3DLUT-LICENSE.txt)，其 FiveK 预训练权重由 `scripts/download_ai_lut.py` 按需下载至 `.gitignore` 忽略的 `models/` 目录；OpenCV Zoo YuNet 人脸模型遵循 [MIT](retouch_pipeline/YuNet-LICENSE.txt)。
