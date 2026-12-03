@@ -7,7 +7,9 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Point;
+import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.util.Base64;
@@ -53,7 +55,8 @@ public class CameraFolderPicker extends Plugin {
                 Set<String> allowed = new HashSet<>();
                 JSArray files = new JSArray();
                 while (!dirs.isEmpty()) {
-                    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, dirs.removeFirst());
+                    String parent = dirs.removeFirst();
+                    Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
                     try (Cursor cursor = resolver.query(children, COLUMNS, null, null, null)) {
                         if (cursor == null) throw new IOException("无法读取目录");
                         while (cursor.moveToNext()) {
@@ -61,11 +64,13 @@ public class CameraFolderPicker extends Plugin {
                             if (Document.MIME_TYPE_DIR.equals(mime)) { dirs.addLast(id); continue; }
                             if (name == null || !name.toLowerCase(Locale.ROOT)
                                     .matches(".*\\.(jpe?g|png|webp|avif|heic|heif|nef|nrw)")) continue;
-                            String uri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString();
+                            Uri uri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
                             JSObject item = new JSObject();
-                            item.put("uri", uri); item.put("name", name); item.put("mime", mime);
+                            item.put("uri", uri.toString()); item.put("name", name); item.put("mime", mime);
+                            item.put("folder", parent);
                             item.put("modified", cursor.getLong(3)); item.put("size", cursor.getLong(4));
-                            allowed.add(uri); files.put(item);
+                            if (Build.VERSION.SDK_INT >= 24) item.put("captureDate", captureDate(resolver, uri));
+                            allowed.add(uri.toString()); files.put(item);
                         }
                     }
                 }
@@ -73,6 +78,17 @@ public class CameraFolderPicker extends Plugin {
                 JSObject data = new JSObject(); data.put("files", files); call.resolve(data);
             } catch (Exception e) { call.reject("无法读取读卡器目录", e); }
         });
+    }
+
+    @android.annotation.TargetApi(24)
+    private static String captureDate(ContentResolver resolver, Uri uri) {
+        try (InputStream input = resolver.openInputStream(uri)) {
+            if (input == null) return "";
+            String date = new ExifInterface(input).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL);
+            return date == null ? "" : date;
+        } catch (IOException | RuntimeException ignored) {
+            return ""; // Some SAF providers or encodings only expose a filesystem timestamp.
+        }
     }
 
     private Uri chosenUri(PluginCall call) throws IOException {

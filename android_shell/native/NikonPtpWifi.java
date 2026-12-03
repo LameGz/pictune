@@ -148,7 +148,7 @@ public class NikonPtpWifi extends Plugin {
             Photo photo = camera.info(handle(call));
             if (!photo.isPhoto()) throw new IOException("请选择静态照片");
             String mode = call.getString("mode", "preview_fhd");
-            if (!mode.equals("original") && !mode.equals("preview_fhd") && !mode.equals("embedded"))
+            if (!mode.equals("original") && !mode.equals("preview_fhd") && !mode.equals("embedded") && !mode.equals("archive"))
                 throw new IOException("传输模式无效");
             byte[] image = null;
             if (mode.equals("preview_fhd") || photo.raw && mode.equals("original")) {
@@ -161,8 +161,8 @@ public class NikonPtpWifi extends Plugin {
                 image = camera.exchange(OBJECT, photo.handle);
                 if (photo.size != 0 && photo.size != image.length) throw new IOException("相机原图传输不完整");
             }
-            String dataUrl = photo.raw && mode.equals("embedded")
-                    ? "data:application/octet-stream;base64," + Base64.encodeToString(image, Base64.NO_WRAP)
+            String dataUrl = photo.raw && !preview
+                    ? "data:image/x-nikon-nef;base64," + Base64.encodeToString(image, Base64.NO_WRAP)
                     : jpegUrl(image);
             return photo.json().put("dataUrl", dataUrl).put("preview", preview);
         });

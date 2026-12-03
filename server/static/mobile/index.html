@@ -11,7 +11,10 @@
     <script defer src="np3_browser.js"></script>
     <script defer src="offline_engine.js"></script>
     <script defer src="z30_curve.js"></script>
+    <script defer src="exif_frame.js"></script>
+    <script defer src="cull_engine.js"></script>
     <script defer src="mobile.js"></script>
+    <script defer src="sync_album.js"></script>
     <script defer src="z30_writer.js"></script>
   </head>
   <body>
@@ -84,6 +87,21 @@
       </section>
       <section id="sync" hidden>
         <div class="section-head"><h1>同步</h1></div>
+        <section class="wifi-card" aria-labelledby="usbTitle">
+          <h2 id="usbTitle">USB-C 直连拉图（Z30）</h2>
+          <button id="usbConnect" class="primary wide">连接 USB-C 相机</button>
+          <p id="usbStatus" role="status">未连接</p>
+          <div id="usbConnected" hidden>
+            <div class="wifi-actions">
+              <button id="usbRefresh">刷新照片</button><button id="usbDisconnect">断开 USB</button>
+            </div>
+            <label>拍摄日期 <select id="usbDate"><option value="">全部日期</option></select></label>
+            <progress id="usbProgress" max="1" value="0" aria-label="USB 原片下载进度" hidden></progress>
+            <div id="usbCull"></div>
+            <div id="usbAlbum"></div>
+            <button id="usbMore" class="wide" hidden>加载更多照片</button>
+          </div>
+        </section>
         <section class="wifi-card" aria-labelledby="ptpTitle">
           <h2 id="ptpTitle">📶 Wi-Fi 直连尼康 Z30</h2>
           <p id="ptpGuide">1. Z30 开启 Wi-Fi → 2. 手机连上相机热点 → 3. 点下方连接</p>
@@ -110,12 +128,14 @@
                 <option value="embedded">NEF 内嵌 JPEG</option>
               </select></label>
             </div>
+            <div id="ptpCull"></div>
             <div id="ptpAlbum"></div>
             <button id="ptpMore" class="wide" hidden>加载更多照片</button>
           </div>
         </section>
         <h2>手机与读卡器</h2>
         <button id="batch" class="primary wide">从手机 / USB-C 读卡器选图</button>
+        <div id="localCull"></div>
         <div id="localAlbum"></div>
         <details id="computerSync" class="computer-sync">
           <summary>💻 连接家里电脑</summary>
@@ -137,6 +157,28 @@
         <div class="section-head"><h1>导出</h1></div>
         <button id="saveOriginal" class="primary wide" disabled>保存原图 JPG</button>
         <p id="originalHint" class="compat-note">在滤镜页选一张照片。</p>
+        <section class="wifi-card frame-card" aria-labelledby="frameTitle">
+          <h2 id="frameTitle">EXIF 相框</h2>
+          <p id="frameEmpty" class="compat-note">选一张照片后预览相框。</p>
+          <div id="frameTools" hidden>
+            <details class="exif-info">
+              <summary>快门数 / EXIF 信息</summary>
+              <dl id="exifDetails"></dl>
+            </details>
+            <label>样式 <select id="frameStyle">
+              <option value="classic">经典底部白框</option>
+              <option value="gallery">暗黑影廊框</option>
+              <option value="film">极简胶片细边</option>
+            </select></label>
+            <label class="wifi-toggle"><input id="frameLive" type="checkbox" checked />实时预览</label>
+            <label class="wifi-toggle"><input id="frameDate" type="checkbox" />显示拍摄日期</label>
+            <label class="wifi-toggle" id="frameFilterGroup" hidden>
+              <input id="frameFilter" type="checkbox" />显示当前滤镜
+            </label>
+            <canvas id="framePreview" aria-label="EXIF 相框预览"></canvas>
+            <button id="saveFrame" class="primary wide">保存全尺寸相框 JPG</button>
+          </div>
+        </section>
         <section class="wifi-card z30-writer" aria-labelledby="z30WriterTitle">
           <h2 id="z30WriterTitle">直写 Z30 机身槽位 (C1–C9)</h2>
           <p>USB-C OTG · 推荐用于完整 256 点曲线</p>

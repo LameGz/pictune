@@ -10,7 +10,17 @@
 - 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
 - Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。
 - 「导出」中的「保存原图 JPG」保存未经滤镜处理的图像。已有 JPEG 原字节保存，NEF 保存其 JPEG 预览。滤镜页的「存高清图」会应用当前滤镜。
+- 在「EXIF 相框」选择经典底部白框、暗黑影廊框或极简胶片细边，实时预览后保存全尺寸 JPG。可显示拍摄日期，胶片细边可显示滤镜名。照片缺少 EXIF 时仍可加细边。「快门数 / EXIF 信息」分别显示总拍摄次数和机械快门次数，有值才显示。相框省略 GPS。 [Nikon LensData 解码表 MIT 许可](../server/static/mobile/NikonLensData-MIT.txt)
 - 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。这个路径只保留基础参数，Z30 会丢弃曲线。
+
+## USB-C OTG 浏览和保存原片
+
+1. 唤醒 Z30，通过 USB-C 数据线连接支持 OTG 的手机。在「同步 → USB-C 直连拉图（Z30）」点击连接并授权。
+2. 按拍摄日期浏览。点击卡片后，下载进度显示在同步页。JPG 使用原图，NEF 打开内嵌 JPEG。相机支持 Nikon 大预览时优先使用，否则尝试标准缩略图或原片。
+3. 卡片会合并同天同名的 JPG 和 NEF。选择导入偏好后勾选卡片，也可一键全选推荐。点「保存所选原片」可单独保留 JPG、NEF 或两者。Android 10 及以上保存到 `Pictures/PicTune/`，NEF 能否在相册里预览取决于系统。旧版 Android 使用系统文件保存对话框。
+4. USB 原片以固定大小缓冲写入应用缓存，确认完整字节数及 PTP 成功响应后才交给编辑器或系统相册。编辑或保存结束后清理临时文件。失败后可重试整张原片。
+
+Wi-Fi 和读卡器也支持同一套挑片功能。清晰度由已读取的缩略图计算，连拍按相邻照片的拍摄间隔和画面相似度分组。系统只保存本地星标与导入偏好。真机 OTG 传输速度、红米及小米机型的 USB 兼容性仍需现场核验。
 
 ## USB-C OTG 写入 Z30 机身曲线
 

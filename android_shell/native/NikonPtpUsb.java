@@ -11,8 +11,11 @@ import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbEndpoint;
 import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
+import android.hardware.usb.UsbRequest;
+import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
+import android.util.Base64;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -20,11 +23,19 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
 
 /** Z30 USB still-image transport, based on the MIT-licensed upstream UsbPtp.kt. */
 @CapacitorPlugin(name = "NikonPtpUsb")
@@ -34,6 +45,9 @@ public class NikonPtpUsb extends Plugin {
     private static final int COMMAND = 1, DATA = 2, RESPONSE = 3, EVENT = 4;
     private static final int OK = 0x2001, ALREADY_OPEN = 0xa002;
     private static final int TIMEOUT = 5000;
+    private static final int LIST_LIMIT = 4 * 1024 * 1024;
+    private static final int PREVIEW_LIMIT = 8 * 1024 * 1024;
+    static final String CACHE_FOLDER = "z30_usb";
     private static final byte[] EMPTY = new byte[0];
     private final ExecutorService calls = Executors.newSingleThreadExecutor();
     private volatile boolean destroyed;
@@ -43,6 +57,7 @@ public class NikonPtpUsb extends Plugin {
     private String permissionAction;
     private PluginCall waiting;
     private UsbDevice permissionDevice;
+    private boolean preferAsyncMedia;
 
     private final BroadcastReceiver permissionReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -62,6 +77,13 @@ public class NikonPtpUsb extends Plugin {
         Context context = getContext();
         manager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
         slots = new Z30Slots(new File(context.getFilesDir(), "z30_backups"));
+        String brand = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(Locale.ROOT);
+        preferAsyncMedia = Build.VERSION.SDK_INT >= 26 &&
+                (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco"));
+        File[] stale = new File(context.getCacheDir(), CACHE_FOLDER).listFiles();
+        if (stale != null) for (File file : stale) {
+            if (System.currentTimeMillis() - file.lastModified() > 24 * 60 * 60 * 1000L) file.delete();
+        }
         permissionAction = context.getPackageName() + ".Z30_USB_PERMISSION";
         IntentFilter filter = new IntentFilter(permissionAction);
         if (Build.VERSION.SDK_INT >= 33)
@@ -158,6 +180,133 @@ public class NikonPtpUsb extends Plugin {
         });
     }
 
+    private interface MediaWork { JSObject run(Session camera) throws IOException; }
+
+    private void media(PluginCall call, MediaWork work) {
+        submit(call, log -> {
+            Session camera = connect(log);
+            try {
+                camera.asyncIn = preferAsyncMedia;
+                return work.run(camera);
+            } catch (AsyncInFailed error) {
+                // Only retry read-only media commands on a fresh PTP session.
+                preferAsyncMedia = false;
+                closeSession();
+                log.put("UsbRequest 读取失败，重连后使用 Bulk IN");
+                return work.run(connect(log));
+            } finally {
+                camera.asyncIn = false;
+                camera.closeRequest();
+            }
+        });
+    }
+
+    @PluginMethod public void connectCamera(PluginCall call) {
+        submit(call, log -> {
+            connect(log);
+            return new JSObject().put("sessionOpen", true);
+        });
+    }
+
+    @PluginMethod public void listPhotos(PluginCall call) {
+        media(call, camera -> {
+            int offset = Math.max(0, call.getInt("offset", 0));
+            int limit = Math.max(1, Math.min(300, call.getInt("limit", 200)));
+            if (offset == 0 || camera.album == null) camera.album = camera.scan();
+            int start = Math.min(offset, camera.album.size());
+            int end = start + Math.min(limit, camera.album.size() - start);
+            JSArray photos = new JSArray();
+            for (int i = start; i < end; i++) photos.put(photoJson(camera.album.get(i)));
+            return new JSObject().put("photos", photos).put("hasMore", end < camera.album.size());
+        });
+    }
+
+    private static int handle(PluginCall call) throws IOException {
+        Object value = call.getData().opt("handle");
+        if (value instanceof Number) {
+            long id = ((Number) value).longValue();
+            if (id > 0 && id < 0xffffffffL && ((Number) value).doubleValue() == id) return (int) id;
+        }
+        throw new IOException("USB PTP 照片句柄无效");
+    }
+
+    @PluginMethod public void getThumb(PluginCall call) {
+        media(call, camera -> {
+            int handle = handle(call);
+            boolean large = call.getBoolean("large", false);
+            byte[] jpeg = large && camera.largeThumb ? camera.thumbnail(PtpUsbMedia.LARGE_THUMB, handle) : null;
+            if (jpeg == null) jpeg = camera.thumbnail(PtpUsbMedia.THUMB, handle);
+            if (jpeg == null && !large && camera.largeThumb) jpeg = camera.thumbnail(PtpUsbMedia.LARGE_THUMB, handle);
+            if (jpeg == null) return download(camera, handle, false);
+            return new JSObject().put("dataUrl", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP));
+        });
+    }
+
+    @PluginMethod public void downloadPhoto(PluginCall call) {
+        media(call, camera -> download(camera, handle(call), true));
+    }
+
+    @PluginMethod public void releasePhoto(PluginCall call) {
+        submit(call, log -> {
+            File file = cachedPhoto(getContext(), call.getString("uri", ""));
+            if (file.exists() && !file.delete()) throw new IOException("无法清理 USB 临时照片");
+            return new JSObject();
+        });
+    }
+
+    static File cachedPhoto(Context context, String value) throws IOException {
+        Uri uri = Uri.parse(value);
+        if (!"file".equals(uri.getScheme()) || uri.getPath() == null) throw new IOException("USB 临时照片地址无效");
+        File file = new File(uri.getPath()).getCanonicalFile();
+        File folder = new File(context.getCacheDir(), CACHE_FOLDER).getCanonicalFile();
+        if (!folder.equals(file.getParentFile()) || !file.getName().matches("ptp-[0-9]+\\.(jpg|nef)"))
+            throw new IOException("USB 临时照片地址无效");
+        return file;
+    }
+
+    private JSObject download(Session camera, int handle, boolean reportProgress) throws IOException {
+        PtpUsbMedia.Photo photo = camera.info(handle);
+        if (!photo.isPhoto() || photo.size <= 0 || photo.size > 0xffffffffL - PtpUsbMedia.HEADER_BYTES)
+            throw new IOException("相机未提供有效的照片大小");
+        File folder = new File(getContext().getCacheDir(), CACHE_FOLDER);
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("无法创建 USB 下载目录");
+        if (folder.getUsableSpace() < photo.size) throw new IOException("手机存储空间不足");
+        File partial = File.createTempFile("ptp-", ".part", folder);
+        File completed = new File(folder, partial.getName().replace(".part", photo.raw ? ".nef" : ".jpg"));
+        long[] last = { SystemClock.elapsedRealtime() };
+        try {
+            if (reportProgress) progress(photo, 0, false);
+            try (FileOutputStream output = new FileOutputStream(partial)) {
+                camera.download(photo, output, bytes -> {
+                    long now = SystemClock.elapsedRealtime();
+                    if (reportProgress && now - last[0] >= 150 && bytes < photo.size) {
+                        progress(photo, bytes, false);
+                        last[0] = now;
+                    }
+                });
+            }
+            if (partial.length() != photo.size || !partial.renameTo(completed))
+                throw new IOException("USB 原片未能完整保存");
+            if (reportProgress) progress(photo, photo.size, true);
+            return photoJson(photo).put("uri", Uri.fromFile(completed).toString());
+        } finally {
+            if (partial.exists()) partial.delete();
+        }
+    }
+
+    private void progress(PtpUsbMedia.Photo photo, long received, boolean complete) {
+        notifyListeners("downloadProgress", new JSObject().put("handle", photo.handle & 0xffffffffL)
+                .put("filename", photo.filename).put("received", received).put("total", photo.size)
+                .put("complete", complete));
+    }
+
+    private static JSObject photoJson(PtpUsbMedia.Photo photo) {
+        return new JSObject().put("handle", photo.handle & 0xffffffffL).put("filename", photo.filename)
+                .put("captureDate", photo.captureDate).put("size", photo.size).put("format", photo.format)
+                .put("storageId", photo.storage & 0xffffffffL).put("isRaw", photo.raw)
+                .put("width", photo.width).put("height", photo.height).put("mime", photo.mime());
+    }
+
     @PluginMethod public void disconnect(PluginCall call) {
         submit(call, log -> {
             closeSession();
@@ -233,9 +382,13 @@ public class NikonPtpUsb extends Plugin {
         final UsbDeviceConnection link;
         final UsbInterface face;
         final UsbEndpoint in, out;
-        final byte[] buffer = new byte[4096];
-        int cursor, end, transaction;
+        final PtpUsbMedia.Reader reader = new PtpUsbMedia.Reader(this::receive);
+        int transaction;
         boolean alive;
+        boolean asyncIn, largeThumb = true;
+        UsbRequest request;
+        ByteBuffer requestBuffer;
+        List<PtpUsbMedia.Photo> album;
         JSArray log;
 
         Session(UsbDevice device, UsbDeviceConnection link, UsbInterface face, UsbEndpoint in,
@@ -249,6 +402,7 @@ public class NikonPtpUsb extends Plugin {
             int reset = link.controlTransfer(0x21, 0x66, 0, face.getId(), null, 0, 1000);
             log.put("PTP Class Reset → " + reset);
             clearHalts();
+            byte[] buffer = new byte[4096];
             for (int i = 0; i < 4; i++) {
                 int count = link.bulkTransfer(in, buffer, buffer.length, 200);
                 if (count <= 0) break;
@@ -290,38 +444,72 @@ public class NikonPtpUsb extends Plugin {
             }
         }
 
-        private void receive(byte[] target, long deadline) throws IOException {
+        private int receive(byte[] target, long deadline) throws IOException {
+            deadline = Math.min(deadline, SystemClock.elapsedRealtime() + TIMEOUT);
+            if (asyncIn && Build.VERSION.SDK_INT >= 26) {
+                int count = receiveAsync(target, deadline);
+                if (count > 0) return count;
+            }
             int recovered = 0;
-            for (int offset = 0; offset < target.length;) {
-                if (cursor == end) {
-                    long left = deadline - SystemClock.elapsedRealtime();
-                    if (left <= 0) throw new IOException("等待 USB 相机数据超时");
-                    int count = link.bulkTransfer(in, buffer, buffer.length, (int) left);
-                    if (count <= 0) {
-                        if (count < 0 && recovered++ < 2 && deadline > SystemClock.elapsedRealtime()) clearHalts();
-                        SystemClock.sleep(20);
-                        continue;
+            for (;;) {
+                long left = deadline - SystemClock.elapsedRealtime();
+                if (left <= 0) throw new IOException("等待 USB 相机数据超时");
+                int count = link.bulkTransfer(in, target, target.length, (int) left);
+                if (count > 0) return count;
+                if (count < 0 && recovered++ < 2 && deadline > SystemClock.elapsedRealtime()) clearHalts();
+                SystemClock.sleep(20);
+            }
+        }
+
+        @android.annotation.TargetApi(26)
+        private int receiveAsync(byte[] target, long deadline) throws IOException {
+            try {
+                if (request == null) {
+                    request = new UsbRequest();
+                    if (!request.initialize(link, in)) {
+                        closeRequest();
+                        asyncIn = false;
+                        return -1;
                     }
-                    cursor = 0;
-                    end = count;
+                    requestBuffer = ByteBuffer.allocateDirect(target.length);
                 }
-                int count = Math.min(end - cursor, target.length - offset);
-                System.arraycopy(buffer, cursor, target, offset, count);
-                offset += count;
-                cursor += count;
+                do {
+                    requestBuffer.clear();
+                    if (!request.queue(requestBuffer)) {
+                        closeRequest();
+                        asyncIn = false;
+                        return -1;
+                    }
+                    if (link.requestWait(Math.max(1, deadline - SystemClock.elapsedRealtime())) != request)
+                        throw new AsyncInFailed(null);
+                    int count = requestBuffer.position();
+                    if (count > 0) {
+                        requestBuffer.flip();
+                        requestBuffer.get(target, 0, count);
+                        return count;
+                    }
+                } while (deadline > SystemClock.elapsedRealtime());
+            } catch (TimeoutException error) {
+                request.cancel();
+                throw new AsyncInFailed(error);
+            } catch (RuntimeException error) {
+                throw new AsyncInFailed(error);
+            }
+            throw new AsyncInFailed(null);
+        }
+
+        private void closeRequest() {
+            if (request != null) {
+                request.close();
+                request = null;
+                requestBuffer = null;
             }
         }
 
         private Packet next(long deadline) throws IOException {
-            byte[] header = new byte[12];
-            receive(header, deadline);
-            ByteBuffer fields = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
-            int length = fields.getInt(), type = fields.getShort() & 0xffff, code = fields.getShort() & 0xffff;
-            int tx = fields.getInt();
-            if (length < 12 || length > 4096) throw new IOException("USB PTP 数据长度异常");
-            byte[] body = new byte[length - 12];
-            receive(body, deadline);
-            return new Packet(type, code, tx, body);
+            PtpUsbMedia.Header header = reader.header(deadline);
+            if (header.bytes > LIST_LIMIT) throw new IOException("USB PTP 控制数据长度异常");
+            return new Packet(header.type, header.code, header.transaction, reader.bytes((int) header.bytes, deadline));
         }
 
         private int response(int tx, int timeout) throws IOException {
@@ -364,6 +552,70 @@ public class NikonPtpUsb extends Plugin {
         @Override public byte[] read(int address) throws IOException { return exchange(Z30Slots.GET, address, null); }
         @Override public void write(int address, byte[] payload) throws IOException { exchange(Z30Slots.SET, address, payload); }
 
+        private byte[] mediaData(int op, int limit, int... parameters) throws IOException {
+            try {
+                int tx = ++transaction;
+                send(COMMAND, op, tx, TIMEOUT, EMPTY, parameters);
+                return reader.data(op, tx, limit);
+            } catch (PtpUsbMedia.Rejected error) {
+                throw error;
+            } catch (IOException error) {
+                alive = false;
+                throw error;
+            }
+        }
+
+        PtpUsbMedia.Photo info(int handle) throws IOException {
+            return new PtpUsbMedia.Photo(handle, mediaData(PtpUsbMedia.INFO, 64 * 1024, handle));
+        }
+
+        List<PtpUsbMedia.Photo> scan() throws IOException {
+            Set<Integer> handles = new LinkedHashSet<>();
+            for (int storage : PtpUsbMedia.ids(mediaData(PtpUsbMedia.STORAGE_IDS, 64 * 1024))) {
+                int[] ids = PtpUsbMedia.ids(mediaData(PtpUsbMedia.HANDLES, LIST_LIMIT, storage, 0, 0));
+                for (int id : ids) handles.add(id);
+            }
+            List<PtpUsbMedia.Photo> photos = new ArrayList<>();
+            for (int id : handles) {
+                try {
+                    PtpUsbMedia.Photo photo = info(id);
+                    if (photo.isPhoto()) photos.add(photo);
+                } catch (PtpUsbMedia.Rejected error) {
+                    if (error.code != 0x2009) throw error; // Object removed during the scan.
+                }
+            }
+            Collections.sort(photos, (left, right) -> {
+                int date = right.captureDate.compareTo(left.captureDate);
+                return date != 0 ? date : Long.compare(right.handle & 0xffffffffL, left.handle & 0xffffffffL);
+            });
+            return photos;
+        }
+
+        byte[] thumbnail(int op, int handle) throws IOException {
+            try {
+                byte[] data = mediaData(op, PREVIEW_LIMIT, handle);
+                return PtpUsbMedia.jpeg(data) ? data : null;
+            } catch (PtpUsbMedia.Rejected error) {
+                if (op == PtpUsbMedia.LARGE_THUMB && error.code == 0x2005) largeThumb = false;
+                if (error.code == 0x2009) throw error;
+                return null;
+            }
+        }
+
+        void download(PtpUsbMedia.Photo photo, FileOutputStream output, PtpUsbMedia.Progress progress)
+                throws IOException {
+            try {
+                int tx = ++transaction;
+                send(COMMAND, PtpUsbMedia.OBJECT, tx, TIMEOUT, EMPTY, photo.handle);
+                reader.data(PtpUsbMedia.OBJECT, tx, photo.size, photo.size, output, progress);
+            } catch (PtpUsbMedia.Rejected error) {
+                throw error;
+            } catch (IOException error) {
+                alive = false;
+                throw error;
+            }
+        }
+
         void close() {
             if (alive) try {
                 send(COMMAND, CLOSE, ++transaction, 800, EMPTY);
@@ -372,9 +624,14 @@ public class NikonPtpUsb extends Plugin {
                 // Unplugging may interrupt the final transaction.
             }
             alive = false;
+            closeRequest();
             link.releaseInterface(face);
             link.close();
         }
+    }
+
+    private static final class AsyncInFailed extends IOException {
+        AsyncInFailed(Exception error) { super("UsbRequest 读取失败", error); }
     }
 
     private static ByteBuffer little(int size) { return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN); }

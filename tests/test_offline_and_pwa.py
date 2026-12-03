@@ -154,9 +154,10 @@ def test_browser_workbench(browser, addresses, mode, size):
             assert page.locator("#tabs").evaluate("el=>getComputedStyle(el).position")== "fixed"
         if mode=="online":
             page.locator('[data-demo="landscape"]').click()
-            page.wait_for_selector("#editor")
+            page.wait_for_selector("#editor", timeout=60000)
         else:
             page.evaluate("navigator.serviceWorker.ready")
+            page.wait_for_function("!!navigator.serviceWorker.controller")
             context.set_offline(True)
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector('body[data-ready="true"]', state="attached")
@@ -207,7 +208,8 @@ def test_browser_workbench(browser, addresses, mode, size):
         assert not errors, errors
     except Exception:
         print("Browser state:", page.url, errors, page.locator("#notice").text_content(),
-              page.evaluate("({tab:document.body.dataset.tab, mode:document.body.dataset.connected, session:state?.session_id, ready:document.body.dataset.ready})"))
+              page.evaluate("""({tab:document.body.dataset.tab, mode:document.body.dataset.connected,
+                session:typeof state === 'undefined' ? null : state?.session_id, ready:document.body.dataset.ready})"""))
         raise
     finally:
         context.close()

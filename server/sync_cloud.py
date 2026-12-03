@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from retouch_pipeline.color import CubeLUT
 from retouch_pipeline.camera_sync import NikonFTPReceiver, WindowsShellCameraSync, import_from_folder
+from retouch_pipeline.exif_meta import read_exif
 from retouch_pipeline.library import PhotoLibrary, photo_preview
 from retouch_pipeline.nikon_np3 import (MAX_PC, export_with_report, import_recipes,
                                         np3_to_recipe_patch, parse_nikon_pc)
@@ -148,6 +149,13 @@ def mobile_photo(asset_id: str, api=Depends(backend)):
             return Response(out.getvalue(), media_type="image/jpeg")
 
 
+@router.get("/library/assets/{asset_id}/exif")
+def asset_exif(asset_id: str, api=Depends(backend)):
+    with checked():
+        row = api.library.asset(asset_id)
+        return read_exif(api.library.root / row["file_path"])
+
+
 @router.post("/library/assets/{asset_id}/open")
 def open_asset(asset_id: str, api=Depends(backend)):
     with checked(), master_slot:
@@ -272,11 +280,12 @@ def ptpip_thumb(handle: PtpHandle, large: bool = False, api=Depends(backend)):
 
 
 @router.get("/sync/ptpip/preview/{handle}")
-def ptpip_preview(handle: PtpHandle, mode: Literal["preview_fhd", "original", "embedded"] = "preview_fhd",
+def ptpip_preview(handle: PtpHandle, mode: Literal["preview_fhd", "original", "embedded", "archive"] = "preview_fhd",
                   api=Depends(backend)):
     with checked():
-        _, data, preview = api.ptpip.fetch(handle, mode)
-        return Response(bytes(data), media_type="image/jpeg",
+        row, data, preview = api.ptpip.fetch(handle, mode)
+        mime = "image/x-nikon-nef" if row["isRaw"] and not preview else "image/jpeg"
+        return Response(bytes(data), media_type=mime,
                         headers={"Cache-Control": "no-store", "X-PicTune-Preview": str(int(preview))})
 
 

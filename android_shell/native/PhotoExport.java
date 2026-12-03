@@ -19,6 +19,7 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 
@@ -61,7 +62,7 @@ public class PhotoExport extends Plugin {
             startActivityForResult(call, intent, "documentChosen");
             return;
         }
-        boolean image = "image/jpeg".equals(mime);
+        boolean image = mime.startsWith("image/");
         Uri collection = image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
@@ -98,7 +99,15 @@ public class PhotoExport extends Plugin {
         if (uri == null) throw new IOException("未取得保存位置");
         try (OutputStream output = getContext().getContentResolver().openOutputStream(uri)) {
             if (output == null) throw new IOException("无法写入");
-            output.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+            String source = call.getString("uri");
+            if (source == null) {
+                output.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+                return;
+            }
+            try (FileInputStream input = new FileInputStream(NikonPtpUsb.cachedPhoto(getContext(), source))) {
+                byte[] buffer = new byte[64 * 1024];
+                for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
+            }
         }
     }
 }

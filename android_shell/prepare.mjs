@@ -21,7 +21,7 @@ if (process.argv.includes("--apk")) {
   run(process.execPath, [cli, "sync", "android"]);
   const java = "android/app/src/main/java/com/pictune/studio";
   for (const name of ["MainActivity.java", "PhotoExport.java", "CameraFolderPicker.java",
-    "NikonPtpWifi.java", "NikonPtpUsb.java", "Z30Slots.java"]) {
+    "NikonPtpWifi.java", "NikonPtpUsb.java", "PtpUsbMedia.java", "Z30Slots.java"]) {
     const target = path.join(java, name),
       data = fs.readFileSync(path.join("native", name));
     if (!fs.existsSync(target) || !fs.readFileSync(target).equals(data)) fs.writeFileSync(target, data);

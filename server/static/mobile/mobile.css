@@ -532,9 +532,95 @@ input[type="url"] {
 .wifi-card .album img {
   background: #171b19;
 }
-#ptpMore {
+#ptpMore, #usbMore {
   margin-top: 12px;
 }
+#usbConnected > label, #frameTools > label:first-of-type {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+}
+#usbConnected select, #frameTools select,
+#usbCull select, #ptpCull select, #localCull select {
+  padding: 6px 9px;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}
+#usbProgress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.cull-chips { margin: 10px 0; }
+.cull-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cull-actions button { flex: 1; padding-inline: 6px; }
+.cull-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.cull-card .cull-photo {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: 9px 9px 0 0;
+  min-height: 36px;
+}
+.cull-photo img { background: #171b19; }
+.cull-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-height: 7px;
+  padding: 0 4px;
+}
+.cull-badge {
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--muted);
+  background: #272e2a;
+}
+.cull-badge.recommended { background: var(--accent); color: var(--bg); }
+.cull-flags, .cull-flags label {
+  display: flex;
+  align-items: center;
+}
+.cull-flags {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 1px 4px;
+  font-size: 11px;
+}
+.cull-flags label { gap: 2px; min-height: 32px; cursor: pointer; }
+.cull-flags input { margin: 0; accent-color: var(--accent); }
+.cull-flags label:last-child span { color: var(--accent); font-size: 16px; }
+.exif-info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.exif-info dt { color: var(--muted); }
+.exif-info dd { margin: 0; overflow-wrap: anywhere; }
+.exif-info dl > div { grid-column: 1 / -1; color: var(--muted); }
+#framePreview {
+  display: block;
+  width: 100%;
+  max-height: 50svh;
+  object-fit: contain;
+  background: var(--bg);
+  margin: 12px 0;
+}
+#saveFrame { margin-top: 10px; }
 #desktop {
   display: inline-block;
   color: var(--muted);

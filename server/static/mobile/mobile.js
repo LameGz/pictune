@@ -63,7 +63,10 @@ function tab(id) {
   }
   if (id === "library") drawLibrary();
   if (id === "sync") task(preparePtp)();
-  if (id === "out") z30ExportOpened();
+  if (id === "out") {
+    z30ExportOpened();
+    updateFrame();
+  }
   window.scrollTo(0, 0);
 }
 function button(label, fn, className) {
@@ -249,10 +252,20 @@ async function photoInput(blob, name, maxEdge = 0) {
 }
 async function openPhoto(blob, name) {
   const ticket = ++loadId;
-  const { bitmap, source, raw } = await photoInput(blob, name);
+  const [input, meta] = await Promise.all([photoInput(blob, name), ExifFrame.read(blob)]);
+  let { bitmap } = input;
+  const { source, raw } = input;
   if (ticket !== loadId) {
     bitmap.close();
     return;
+  }
+  if (raw && source !== blob && meta.orientation > 1) {
+    const embedded = await ExifFrame.read(source);
+    if (!embedded.orientation) bitmap = await orientEmbedded(bitmap, meta.orientation);
+    if (ticket !== loadId) {
+      bitmap.close();
+      return;
+    }
   }
   const edge = Math.min(
     850,
@@ -261,7 +274,7 @@ async function openPhoto(blob, name) {
   const proxy = Offline.resized(bitmap, edge),
     ctx = proxy.getContext("2d");
   photo?.bitmap.close();
-  photo = { bitmap, name, source, raw, pixels: ctx.getImageData(0, 0, proxy.width, proxy.height) };
+  photo = { bitmap, name, source, raw, meta, pixels: ctx.getImageData(0, 0, proxy.width, proxy.height) };
   for (const canvas of [$("before"), $("graded")]) {
     canvas.width = proxy.width;
     canvas.height = proxy.height;
@@ -278,6 +291,25 @@ async function openPhoto(blob, name) {
   drawStrip();
   await render();
 }
+async function orientEmbedded(bitmap, orientation) {
+  const w = bitmap.width, h = bitmap.height;
+  const transforms = {
+    2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h],
+    5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, h, 0],
+    7: [0, -1, -1, 0, h, w], 8: [0, -1, 1, 0, 0, w],
+  };
+  if (!transforms[orientation]) return bitmap;
+  const canvas = Offline.canvas(orientation >= 5 ? h : w, orientation >= 5 ? w : h);
+  try {
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(...transforms[orientation]);
+    ctx.drawImage(bitmap, 0, 0);
+    return await createImageBitmap(canvas);
+  } finally {
+    bitmap.close();
+    canvas.width = canvas.height = 1;
+  }
+}
 async function render() {
   const ticket = ++paintId,
     selected = current,
@@ -288,6 +320,7 @@ async function render() {
     $("graded").getContext("2d").putImageData(Z30Curve.render(p.pixels, selected.z30,
       r.strength / 100, r.brightness, r.warmth), 0, 0);
     $("graded").dataset.filter = selected.id;
+    if (!$("out").hidden) updateFrame();
     return;
   }
   r.previewGrid = selected?.previewGrid;
@@ -297,6 +330,7 @@ async function render() {
     .getContext("2d")
     .putImageData(Offline.render(p.pixels, table, Offline.sharp(r)), 0, 0);
   $("graded").dataset.filter = selected?.id || "original";
+  if (!$("out").hidden) updateFrame();
 }
 function compare(on) {
   split = on;
@@ -324,40 +358,74 @@ async function saveBlob(blob, name) {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
 }
-async function savePhoto() {
+function frameOptions(look) {
+  return { date: $("frameDate").checked, filter: $("frameFilter").checked && look?.name };
+}
+
+function updateFrame() {
+  $("frameTools").hidden = !photo;
+  $("frameEmpty").hidden = Boolean(photo);
   if (!photo) return;
-  $("save").disabled = true;
+  const m = photo.meta, fields = [
+    ["总拍摄次数", m.totalShutterCount], ["机械快门次数", m.mechanicalShutterCount],
+    ["相机", m.model || m.make], ["镜头", m.lensModel],
+    ["机内优化校准", [m.pictureControl, m.pictureControlVersion].filter(Boolean).join(" · ")],
+    ["曝光参数", ExifFrame.exposure(m)], ["35 mm 等效焦距", m.focalLength35mm && m.focalLength35mm + " mm"],
+    ["拍摄时间", m.dateTimeOriginal], ["方向", m.orientation],
+  ];
+  const details = fields.filter(([, value]) => value != null && value !== "")
+    .flatMap(([label, value]) => [el("dt", label), el("dd", value)]);
+  $("exifDetails").replaceChildren(...(details.length ? details : [el("div", "此照片没有可用的 EXIF 信息。")]));
+  const style = $("frameStyle").value, canvas = $("framePreview");
+  $("frameFilterGroup").hidden = style !== "film";
+  canvas.hidden = !$("frameLive").checked;
+  if (canvas.hidden) return;
+  const image = $("graded"), width = image.width, height = image.height;
+  const frame = ExifFrame.layout(width, height, style, m, frameOptions(current));
+  canvas.width = frame.width;
+  canvas.height = frame.height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, frame.x, frame.y);
+  ExifFrame.paint(ctx, width, height, style, frame);
+}
+
+async function savePhoto(style = "") {
+  if (!photo) return;
+  $("save").disabled = $("saveFrame").disabled = true;
   try {
     const p = photo, selected = current,
       r = recipe(selected, true),
+      options = frameOptions(selected),
       bitmap = await createImageBitmap(p.bitmap);
     try {
-      const table = selected?.z30 ? null : await Offline.compile(r, catalog),
-        out = Offline.canvas(bitmap.width, bitmap.height);
+      const table = selected?.z30 ? null : await Offline.compile(r, catalog);
+      const frame = ExifFrame.layout(bitmap.width, bitmap.height, style, p.meta, options);
+      const out = Offline.canvas(frame.width, frame.height);
       const ctx = out.getContext("2d", { willReadFrequently: true });
       // Limit temporary memory to a strip, with one neighbouring row for sharpening.
-      for (let y = 0; y < out.height; y += 256) {
-        const h = Math.min(256, out.height - y),
+      for (let y = 0; y < bitmap.height; y += 256) {
+        const h = Math.min(256, bitmap.height - y),
           top = Math.max(0, y - 1),
-          end = Math.min(out.height, y + h + 1);
-        const strip = Offline.canvas(out.width, end - top),
+          end = Math.min(bitmap.height, y + h + 1);
+        const strip = Offline.canvas(bitmap.width, end - top),
           sc = strip.getContext("2d");
-        sc.drawImage(bitmap, 0, top, out.width, end - top, 0, 0, out.width, end - top);
-        const original = sc.getImageData(0, 0, out.width, end - top);
+        sc.drawImage(bitmap, 0, top, bitmap.width, end - top, 0, 0, bitmap.width, end - top);
+        const original = sc.getImageData(0, 0, bitmap.width, end - top);
         const pixels = selected?.z30 ? Z30Curve.render(original, selected.z30, r.strength / 100, r.brightness, r.warmth)
           : Offline.render(original, table, Offline.sharp(r));
-        ctx.putImageData(pixels, 0, top, 0, y - top, out.width, h);
+        ctx.putImageData(pixels, frame.x, top + frame.y, 0, y - top, bitmap.width, h);
         strip.width = strip.height = 1;
       }
+      ExifFrame.paint(ctx, bitmap.width, bitmap.height, style, frame);
       const blob = await new Promise((resolve) => out.toBlob(resolve, "image/jpeg", 0.96));
       if (!blob) throw Error("手机内存不足，无法导出原尺寸照片");
-      await saveBlob(blob, p.name.replace(/\.[^.]+$/, "") + "-PicTune.jpg");
+      await saveBlob(blob, p.name.replace(/\.[^.]+$/, "") + (style ? "-PicTune-EXIF.jpg" : "-PicTune.jpg"));
       toast("已保存 " + out.width + " × " + out.height + " 高清图");
     } finally {
       bitmap.close();
     }
   } finally {
-    $("save").disabled = false;
+    $("save").disabled = $("saveFrame").disabled = false;
   }
 }
 async function savePC(row, editing) {
@@ -456,61 +524,12 @@ function album(id, rows) {
       img.alt = "";
       img.loading = "lazy";
       if (row.thumb) img.src = row.thumb;
-      else if (row.nativeUri) nativeThumbs.observe(Object.assign(img, { nativeUri: row.nativeUri }));
-      else if (row.cameraThumb) ptpThumbs.observe(Object.assign(img, { cameraThumb: row.cameraThumb }));
       item.prepend(img);
       grid.append(item);
     }
     root.append(el("h3", date), grid);
   }
   if (!rows.length) root.append(el("p", "该相册暂无照片"));
-}
-const nativeThumbs = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries)
-    if (isIntersecting) {
-      nativeThumbs.unobserve(target);
-      native("CameraFolderPicker")
-        .thumbnail({ uri: target.nativeUri })
-        .then((r) => {
-          target.src = "data:image/jpeg;base64," + r.data;
-        })
-        .catch(() => {
-          target.alt = "点按读取照片";
-        });
-    }
-});
-const ptpThumbQueue = new Set();
-const ptpThumbs = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) {
-    if (!isIntersecting) continue;
-    ptpThumbs.unobserve(target);
-    ptpThumbQueue.add(target);
-  }
-  loadPtpThumbs();
-});
-let ptpThumbLoading = false;
-async function loadPtpThumbs() {
-  if (ptpThumbLoading) return;
-  ptpThumbLoading = true;
-  try {
-    for (const target of ptpThumbQueue) {
-      ptpThumbQueue.delete(target);
-      if (!target.isConnected) continue;
-      try {
-        target.src = await target.cameraThumb();
-      } catch {
-        target.alt = "点按读取照片";
-      }
-    }
-  } finally {
-    ptpThumbLoading = false;
-  }
-}
-let localUrls = [];
-function clearAlbum() {
-  nativeThumbs.disconnect();
-  localUrls.forEach(URL.revokeObjectURL);
-  localUrls = [];
 }
 async function batch() {
   const picker = native("CameraFolderPicker");
@@ -519,19 +538,21 @@ async function batch() {
     return;
   }
   const { files } = await picker.pick();
-  clearAlbum();
-  album(
-    "localAlbum",
-    files.map((f) => ({
-      name: f.name,
-      date: dateLabel(f.modified),
-      nativeUri: f.uri,
-      load: async () => {
-        const r = await picker.read({ uri: f.uri });
-        return (await fetch("data:" + f.mime + ";base64," + r.data)).blob();
-      },
-    })),
-  );
+  localAlbum.clear();
+  localAlbum.setRows(files.map((file) => {
+    const time = CullEngine.dateTime(file.captureDate) || localTime(file.modified);
+    const load = () => nativeBlob(file.uri);
+    return { id: file.uri, folder: file.folder, name: file.name, date: time.slice(0, 10), time, load,
+      open: async () => openPhoto(await load(), file.name),
+      thumbnail: async () => {
+        try {
+          const { data } = await picker.thumbnail({ uri: file.uri });
+          return (await response("data:image/jpeg;base64," + data)).blob();
+        } catch {
+          return thumbnailBlob(await load(), file.name);
+        }
+      } };
+  }));
 }
 async function connect(event) {
   event.preventDefault();
@@ -567,7 +588,6 @@ let ptpSource, ptpStatus, ptpEvents, ptpReady, ptpListRequest = 0, ptpOpenReques
 let ptpRows = [], ptpOffset = 0;
 const ptpPageSize = 200;
 const ptpNewPhotos = new Map();
-const ptpThumbCache = new Map();
 
 async function ptpFetch(base, path, body) {
   const result = await fetch(base + "/api/v2/sync/ptpip/" + path, body === undefined ? undefined : {
@@ -637,15 +657,11 @@ function setPtpStatus(status) {
   ptpRows = [];
   ptpOffset = 0;
   ptpNewPhotos.clear();
-  ptpThumbCache.clear();
-  $("ptpDate").value = "";
-  $("ptpAlbum").replaceChildren();
+  wifiAlbum.clear();
   $("ptpAlbum").removeAttribute("aria-busy");
   $("ptpRefresh").disabled = false;
   $("ptpMore").hidden = true;
   $("ptpMore").disabled = false;
-  ptpThumbs.disconnect();
-  ptpThumbQueue.clear();
   ++ptpListRequest;
   ++ptpOpenRequest;
 }
@@ -702,7 +718,6 @@ async function refreshPtp(offset = 0) {
   const source = ptpSource, request = ++ptpListRequest;
   if (!offset) {
     ptpNewPhotos.clear();
-    ptpThumbCache.clear();
   }
   $("ptpRefresh").disabled = true;
   $("ptpMore").disabled = true;
@@ -712,6 +727,7 @@ async function refreshPtp(offset = 0) {
     const rows = source.plugin ? (await source.plugin.listPhotos({ format: "all", limit: ptpPageSize, offset })).photos
       : await (await ptpFetch(source.base, "photos?limit=" + ptpPageSize + "&offset=" + offset)).json();
     if (request !== ptpListRequest) return;
+    if (!offset) wifiAlbum.resetThumbnails();
     const photos = new Map((offset ? ptpRows.concat(rows) : rows).map((row) => [row.handle, row]));
     for (const [handle, row] of ptpNewPhotos) photos.set(handle, row);
     ptpRows = [...photos.values()];
@@ -731,34 +747,33 @@ async function refreshPtp(offset = 0) {
 }
 
 function drawPtp() {
-  const source = ptpSource, dateMenu = $("ptpDate");
-  const date = dateMenu.value, sorted = [...ptpRows].sort((a, b) =>
-    b.captureDate.localeCompare(a.captureDate) || b.handle - a.handle);
-  const dates = new Set(sorted.map((row) => row.captureDate.slice(0, 10) || "日期未知"));
-  dateMenu.replaceChildren(new Option("全部日期", ""), ...[...dates].map((key) => new Option(key, key)));
-  dateMenu.value = dates.has(date) ? date : "";
-  ptpThumbs.disconnect();
-  ptpThumbQueue.clear();
-  album("ptpAlbum", sorted.map((row) => ({
-    name: row.filename + (row.isRaw ? " · RAW" : ""),
-    date: row.captureDate.slice(0, 10) || "日期未知",
-    thumb: source.plugin ? ptpThumbCache.get(row.handle)
-      : source.base + "/api/v2/sync/ptpip/thumb/" + row.handle,
-    cameraThumb: source.plugin ? async () => {
-      const connection = ptpStatus.connectionId;
-      const { dataUrl } = await source.plugin.getThumb({ handle: row.handle, large: false });
-      if (ptpStatus.connectionId === connection) ptpThumbCache.set(row.handle, dataUrl);
-      return dataUrl;
-    } : null,
+  const source = ptpSource, connection = ptpStatus.connectionId;
+  wifiAlbum.setRows(ptpRows.map((row) => ({
+    ...cameraRow(row),
+    thumbnail: async () => {
+      if (source.plugin) {
+        const { dataUrl } = await source.plugin.getThumb({ handle: row.handle, large: false });
+        return (await response(dataUrl)).blob();
+      }
+      return (await ptpFetch(source.base, "thumb/" + row.handle)).blob();
+    },
+    load: async () => {
+      if (connection !== ptpStatus.connectionId) throw Error("相机连接已更换，请刷新照片");
+      return loadPtpPhoto(source, row, "archive");
+    },
     open: () => openPtp(row),
-  })).filter((row) => !dateMenu.value || dateMenu.value === row.date));
+  })));
+}
+
+async function loadPtpPhoto(source, row, mode) {
+  const result = source.plugin ? await source.plugin.fetchPhoto({ handle: row.handle, mode }) : null;
+  return result ? (await response(result.dataUrl)).blob()
+    : (await ptpFetch(source.base, "preview/" + row.handle + "?mode=" + mode)).blob();
 }
 
 async function openPtp(row) {
   const source = ptpSource, request = ++ptpOpenRequest, mode = $("ptpMode").value;
-  const result = source.plugin ? await source.plugin.fetchPhoto({ handle: row.handle, mode }) : null;
-  const blob = result ? await (await fetch(result.dataUrl)).blob()
-    : await (await ptpFetch(source.base, "preview/" + row.handle + "?mode=" + mode)).blob();
+  const blob = await loadPtpPhoto(source, row, mode);
   if (request !== ptpOpenRequest) return;
   await openPhoto(blob, row.filename);
   if (row.isRaw && request === ptpOpenRequest) toast("已打开 RAW 的相机 JPEG 预览");
@@ -917,7 +932,9 @@ for (const key of ["strength", "brightness", "warmth"])
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(task(render));
   };
-$("save").onclick = task(savePhoto);
+$("save").onclick = task(() => savePhoto());
+$("saveFrame").onclick = task(() => savePhoto($("frameStyle").value));
+for (const key of ["frameStyle", "frameLive", "frameDate", "frameFilter"]) $(key).onchange = updateFrame;
 $("export").onclick = task(() => savePC(current, true));
 $("search").oninput = drawLibrary;
 $("z30Search").oninput = drawStrip;
@@ -928,59 +945,20 @@ $("recipeFiles").onchange = task(async (e) => {
   await importFiles(files);
 });
 $("batch").onclick = task(batch);
-$("batchFiles").onchange = async (e) => {
-  clearAlbum();
+$("batchFiles").onchange = task(async (e) => {
   const files = [...e.target.files];
   e.target.value = "";
-  album(
-    "localAlbum",
-    await Promise.all(
-      files.map(async (f) => {
-        const thumb = rawPhoto.test(f.name) ? null : URL.createObjectURL(f);
-        if (thumb) localUrls.push(thumb);
-        return { name: f.name, date: await photoDate(f), thumb, load: () => f };
-      }),
-    ),
-  );
-};
-async function photoDate(file) {
-  // EXIF DateTimeOriginal is stored as a 20-byte ASCII value in the Exif IFD.
-  const v = new DataView(await file.slice(0, 131072).arrayBuffer());
-  if (v.byteLength > 14 && v.getUint16(0) === 0xffd8) {
-    let i = 2;
-    while (i + 12 < v.byteLength && v.getUint8(i) === 255) {
-      const marker = v.getUint16(i),
-        length = v.getUint16(i + 2);
-      if (marker === 0xffe1 && v.getUint32(i + 4) === 0x45786966) {
-        const base = i + 10,
-          little = v.getUint16(base) === 0x4949;
-        try {
-          const u16 = (p) => v.getUint16(base + p, little),
-            u32 = (p) => v.getUint32(base + p, little);
-          const find = (ifd, tag) => {
-            for (let j = 0; j < u16(ifd); j++) {
-              const p = ifd + 2 + j * 12;
-              if (u16(p) === tag) return u32(p + 8);
-            }
-            return 0;
-          };
-          const root = u32(4),
-            exif = find(root, 0x8769);
-          const pos = (exif && find(exif, 0x9003)) || find(root, 0x0132);
-          if (pos) {
-            const date = new TextDecoder().decode(new Uint8Array(v.buffer, base + pos, 10));
-            if (/^\d{4}:\d{2}:\d{2}$/.test(date)) return date.replaceAll(":", "-");
-          }
-        } catch {
-          /* A missing or partial EXIF record falls back to filesystem time. */
-        }
-      }
-      if (length < 2 || marker === 0xffda) break;
-      i += 2 + length;
-    }
+  if (!files.length) return;
+  const rows = [];
+  for (const [id, file] of files.entries()) {
+    const meta = await ExifFrame.read(file);
+    const time = CullEngine.dateTime(meta.dateTimeOriginal) || localTime(file.lastModified);
+    rows.push({ id, name: file.name, time, date: time.slice(0, 10), load: () => file,
+      open: () => openPhoto(file, file.name), thumbnail: () => thumbnailBlob(file, file.name) });
   }
-  return dateLabel(file.lastModified);
-}
+  localAlbum.clear();
+  localAlbum.setRows(rows);
+});
 $("connect").onsubmit = (e) => {
   e.preventDefault();
   task(connect)(e);
@@ -991,7 +969,6 @@ $("ptpConnect").onsubmit = task(connectPtp);
 $("ptpDisconnect").onclick = task(disconnectPtp);
 $("ptpRefresh").onclick = task(() => refreshPtp());
 $("ptpMore").onclick = task(() => refreshPtp(ptpOffset));
-$("ptpDate").onchange = drawPtp;
 document.addEventListener("DOMContentLoaded", () => {
   if (location.hash === "#sync") tab("sync");
   task(init)();
