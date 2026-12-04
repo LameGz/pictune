@@ -62,13 +62,13 @@ jobs:
           set -o pipefail
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose PicTune-Pocket-Android.apk > signing.txt
           cat signing.txt
-          rg -q '^Verified using v1 scheme .*: true$' signing.txt
-          rg -q '^Verified using v2 scheme .*: true$' signing.txt
+          grep -Eq '^Verified using v1 scheme .*: true$' signing.txt
+          grep -Eq '^Verified using v2 scheme .*: true$' signing.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree PicTune-Pocket-Android.apk AndroidManifest.xml > manifest.txt
-          rg -q 'android.hardware.usb.host' manifest.txt
+          grep -Eq 'android.hardware.usb.host' manifest.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree PicTune-Pocket-Android.apk res/xml/usb_device_filter.xml > usb-filter.txt
-          rg -q 'vendor-id=.*0x4b0' usb-filter.txt
-          rg -q 'product-id=.*0x452' usb-filter.txt
+          grep -Eq 'vendor-id=.*0x4b0' usb-filter.txt
+          grep -Eq 'product-id=.*0x452' usb-filter.txt
           python - <<'PY'
           import json
           from pathlib import Path
