@@ -8,6 +8,8 @@ on:
       - 'server/static/np3_browser.js'
       - 'server/static/offline_engine.js'
       - 'server/static/z30_curve.js'
+      - 'server/static/exif_frame.js'
+      - 'server/static/cull_engine.js'
       - 'server/static/offline_manifest.json'
       - 'server/static/icon*'
       - 'retouch_pipeline/assets/**'

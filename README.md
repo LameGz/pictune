@@ -4,17 +4,29 @@
 
 # PicTune
 
-**专为尼康 Z30 与安卓摄影玩家打造的一体化「离线滤镜 APK · 无线传图 · 自建尼康云创 · AI 后期工作台」**
+**专为尼康 Z30 与安卓摄影玩家打造的一体化「离线滤镜 APK · USB-C / Wi-Fi 直传 · 一键写机身曲线 · EXIF 相框 · AI 后期工作台」**
 
+[![Release APK](https://img.shields.io/github/v/release/LameGz/pictune?label=下载%20APK&color=3DDC84&logo=android&logoColor=white)](https://github.com/LameGz/pictune/releases/latest)
 [![Build Android APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml/badge.svg)](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)
-![Android APK](https://img.shields.io/badge/Android%20APK-~8.08%20MB%20离线可用-3DDC84?logo=android&logoColor=white)
-![Offline Filters](https://img.shields.io/badge/内置离线滤镜-65%20套%20(8ms%20切换)-0ea5e9)
-![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-173%20Passing-22c55e)
+![Offline Filters](https://img.shields.io/badge/离线滤镜-65%20全彩%20+%20121%20机身曲线-0ea5e9)
+![License](https://img.shields.io/badge/License-MIT-blue)
+![Tests](https://img.shields.io/badge/Tests-202%20Passing-22c55e)
 
-[下载安卓 APK](#-方式一直接装安卓手机-apk推荐) · [Z30 Wi-Fi 无线直连](#-尼康-z30-无线直连与相机同步) · [65 套内置滤镜](#-65-套离线内置滤镜全家桶) · [桌面专业工作台](#-方式二本机-windows-启动完整工作台) · [架构与开发](#-系统架构与项目结构)
+[下载安卓 APK](#-方式一直接装安卓手机-apk推荐) · [界面与相框预览](#-界面与-exif-相框效果预览) · [Z30 无线/USB 直连](#-尼康-z30-无线直连与相机同步) · [65 套内置滤镜](#-65-套离线内置滤镜全家桶) · [桌面专业工作台](#-方式二本机-windows-启动完整工作台)
 
 </div>
+
+---
+
+## 📸 界面与 EXIF 相框效果预览
+
+<p align="center">
+  <img src="docs/images/pocket-ui-showcase.jpg" alt="PicTune Pocket 手机端工作台、EXIF 相框与一键存进 Z30 界面" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/images/exif-frames-showcase.jpg" alt="经典白框、光影边框、拍立得、35mm 胶片全尺寸 EXIF 相框实测样张" width="100%" />
+</p>
 
 ---
 
@@ -22,13 +34,13 @@
 
 用尼康 Z30 外出拍照时，痛点往往非常集中：官方传输偶尔掉线、Z30（EXPEED 6）机内刷不进新款尼康云创 `0310` 灵活颜色配方、传统专业修图软件滑块太多太重、外拍没有电脑和网络时没法快速出片。
 
-**PicTune** 把原本分散的三个工作流合而为一：
+**PicTune** 把原本分散的工作流合而为一：
 
 | 模块 | 核心体验 | 适用场景 |
 |---|---|---|
-| **📱 PicTune Pocket（极简手机 APK）** | 仅 **~8 MB**、**100% 离线可用**。选图 → 刷 **65 套尼康云创 / 理光 GR / 真胶片滤镜**（中位 **8 ms** 切换）→ 长按看原图 → 调浓淡 → 原尺寸高清直存系统相册。 | 外拍随手出片、断网离线修图、小红书/朋友圈极速发图 |
-| **📶 Z30 无线直连 + 多通道同步** | 净室实现 **ISO 15740 PTP/IP** 安卓原生直连（强制绑定 Wi-Fi 网卡 + 8 秒保活 + 电量读取 + **边拍边传**）；同步整合 **USB-C 读卡器** 与 **修复版 Windows USB 同步**（按 EXIF 日期归档、逐字节去重、NEF+JPG 配对）。 | 无电脑无线拉图、USB-C 读卡器导卡、回家插线增量归档 |
-| **🎞️ 尼康优化校准** | Android 可通过 USB-C OTG 写入 Z30 的 C1–C9。支持 121 套机身预设、由当前滤镜或参考照片生成的 256 点曲线，以及兼容 SD 卡导入的 `PICCON01.NP3`。 | 机身直出影调、离线预览与配方分享 |
+| **📱 PicTune Pocket（极简手机 APK）** | 仅 **~7.7 MB**、**100% 离线可用**。选图 → 刷 **65 套尼康云创 / 理光 GR / 真胶片滤镜**（中位 **8 ms** 切换）→ 同屏套 **光影 / 拍立得 / 35mm 胶片 / 经典白框** EXIF 相框 → 原尺寸高清直存相册。 | 外拍随手出片、断网离线修图、小红书/朋友圈极速发图 |
+| **⚡ USB-C / Wi-Fi 直传 + 智能挑片** | **USB-C OTG 流式原片直传** + 净室 **ISO 15740 Wi-Fi PTP/IP 边拍边传** + **SD 读卡器 SAF**；自带 **NEF+JPG 自动配对**、连拍清晰度优选、`.NEF` 内嵌 JPEG 秒开与 Z30 快门次数查询。 | 无电脑快速拉图、连拍去糊挑片、回家插线增量归档 |
+| **🎞️ 一键「存进 Z30」机身槽位** | 滤镜页一键呼出精简 **3×3 `C1–C9` 槽位面板**，通过 USB-C OTG 写入 121 套机身预设、当前滤镜转换曲线或「参考图提取影调」（写前自动备份 + 防误覆盖确认 + 逐字节校验）。 | 机身直出影调、离线预览与配方分享 |
 | **🖥️ 桌面专业工作台（可选增强）** | 回家连上 Windows 后端即可解锁：**16-bit 相机 RAW 显影（`rawpy` -2 EV 高光预留）**、**HuiZeng AI 一键变好看**、**参考图一键抄色**、**一句话 AI 修图（OpenAI 兼容 / Ollama）**、**5 套创意设计海报**与 **S0–S6 商业同轴光影质检**。 | RAW 精修、16-bit 无损 TIFF 交付、商业级暗调后期 |
 
 ---
@@ -37,9 +49,9 @@
 
 ### 📱 方式一：直接装安卓手机 APK（推荐，免配任何环境）
 
-1. 打开本仓库的 [GitHub Actions · Build PicTune Pocket APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)，点击最近一次绿色成功的构建记录。
-2. 在页面底部 **Artifacts** 下载 `PicTune-Pocket-Android`，解压得到 `PicTune-Pocket-Android.apk` 并安装到安卓手机。
-3. 底部是 **滤镜 / 同步 / 导出**，顶部的「云创库」可搜索、收藏和离线导入 `.NP3`、`.cube`、`.zip`。离线可用 65 套手机滤镜和 121 套 Z30 机身影调预设。选取 NEF 时，编辑器打开文件内最大的有效嵌入 JPEG。
+1. 打开本仓库的 **[GitHub Releases 最新版本](https://github.com/LameGz/pictune/releases/latest)**，直接点击下载 **`PicTune-Pocket-Android.apk`** 并安装到安卓手机（无需登录 GitHub）。
+2. 如需最新开发版构建，也可在 [GitHub Actions · Build PicTune Pocket APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml) 的 **Artifacts** 下载。
+3. 底部是 **滤镜 / 同步 / 导出**，顶部「云创库」支持搜索、收藏与离线导入 `.NP3`、`.NCP`、`.cube`、`.zip`。离线内置 65 套全彩滤镜与 121 套 Z30 机身预设，选取 `.NEF` 时自动打开最大有效内嵌 JPEG。
 
 > 如需本地自行编译 APK、配置 GitHub Pages 静态部署或 PWA 安装到主屏，请看 [android_shell/README.md](android_shell/README.md)。
 
@@ -204,7 +216,7 @@ pictune/
 ├── scripts/                   # 离线打包、胶片压缩、预览烘焙与实拍对照脚本
 ├── .github/workflows/         # 自动构建 Android APK & 部署 GitHub Pages
 ├── docs/                      # 技术调研、架构蓝图与审计报告
-└── tests/                     # 173 项全栈自动化测试（含无头手机断网实测）
+└── tests/                     # 202 项全栈自动化测试（含无头手机断网实测）
 ```
 
 </details>
@@ -213,7 +225,7 @@ pictune/
 <summary>⌨️ CLI 命令行与核心 REST API 速查</summary>
 
 ```powershell
-# 运行全部 173 项自动化测试（含后端、PTP/IP 模拟相机、离线浏览器实测）
+# 运行全部 202 项自动化测试（含后端、USB/PTP 模拟相机、离线浏览器实测）
 python -m pytest -q
 
 # 打包极简手机纯静态离线包 dist_mobile/
