@@ -43,6 +43,10 @@ STYLES = {
     "provia_clean": Style("☀️ 富士 Provia 通透自然", "黑白分明，干净日光",
         dict(auto_tone=95, blacks=-14, whites=15, shadows=12, dehaze=23, clarity=16), "fuji-provia-100f", 90, .12),
     "commercial_noir": Style("🖤 大师同轴商业暗调", "侧光勾勒，深邃有型"),
+    "vision3_250d_print": Style("柯达 VISION3 250D × 2383", "日光电影负片印在 2383 拷贝片上",
+                               film="spektra-vision3-250d-2383", film_mix=92, light=0),
+    "c200_print": Style("富士 C200 × Crystal Archive II", "C200 彩色负片印在富士彩色相纸上",
+                       film="spektra-c200-crystal-archive", light=0),
 }
 
 STYLE_FIELDS = set().union(*(s.controls for s in STYLES.values()))
