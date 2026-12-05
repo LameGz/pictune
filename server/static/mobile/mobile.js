@@ -6,6 +6,7 @@ const categories = {
   cloud: "尼康云创",
   fuji: "富士胶片",
   kodak: "柯达胶片",
+  spektralab: "SpektraLab 印片",
   cinestill: "电影 CineStill",
   gr: "理光 GR",
   mono: "黑白胶片",

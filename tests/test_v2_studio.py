@@ -412,12 +412,12 @@ def test_mkl_covariance_black_and_skin_seal():
     np.testing.assert_array_equal(color_transfer.match(x,mkl,0),x)
 
 
-def test_eight_real_photo_looks_and_aliases():
+def test_real_photo_looks_and_aliases():
     x = read_image(REAL_PHOTO)
     original = linear_to_srgb(x)
     frame = Frame(x, classify(x))
     variants = []
-    assert len(STYLES)==8 and RecipeV2().strength==80
+    assert len(STYLES)==10 and RecipeV2().strength==80
     for name in STYLES:
         recipe = RecipeV2(preset_id=name)
         rgb = render(frame,recipe,{},audit=False).rgb

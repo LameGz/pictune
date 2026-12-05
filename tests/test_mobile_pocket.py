@@ -140,6 +140,25 @@ def download(page, selector):
     return pending.value.suggested_filename, pending.value.path().read_bytes()
 
 
+@pytest.mark.parametrize("filter_id", ["spektra-vision3-250d-2383", "spektra-c200-crystal-archive"])
+def test_spektralab_offline_preview_and_jpeg(page, filter_id):
+    page.locator("#photoFile").set_input_files(STREET)
+    page.wait_for_selector('#graded[data-filter="original"]')
+    original = pixels(page)
+    page.locator("#pills").get_by_role("button", name="SpektraLab 印片").click()
+    page.locator(f'#looks [data-id="{filter_id}"]').click()
+    page.wait_for_selector(f'#graded[data-filter="{filter_id}"]')
+    graded = pixels(page)
+    expected = np.rint(film_table(filter_id).apply(original.astype(np.float32) / 255) * 255)
+    assert np.abs(graded - expected).max() <= 1
+    assert difference(graded, original) > 2
+    _, jpeg = download(page, "#save")
+    with Image.open(io.BytesIO(jpeg)) as image, Image.open(STREET) as source:
+        assert image.size == source.size
+        thumb = np.asarray(image.convert("RGB").resize((graded.shape[1], graded.shape[0])))
+        assert difference(thumb, graded) < 5
+
+
 def test_pocket_routes_and_count():
     client = TestClient(app)
     assert client.get("/mobile").status_code == 200
@@ -162,9 +181,9 @@ def test_pocket_offline_edit_and_export(page):
 
     original = pixels(page)
     page.locator('[data-tab="library"]').click()
-    assert page.locator("#cards article").count() == 65
+    assert page.locator("#cards article").count() == 67
     page.locator("#categories").get_by_text("富士胶片").click()
-    assert page.locator("#cards article").count() == 7
+    assert page.locator("#cards article").count() == 8
     page.locator("#categories").get_by_text("全部").click()
     page.locator("#search").fill("AirGreen_Gunji")
     card = page.locator("#cards article")
@@ -254,12 +273,12 @@ def test_all_browser_recipes_and_proof(page):
     proof.save(out,quality=94,subsampling=0)
 
 
-def test_all_65_offline_filters_and_z30_exports(page):
+def test_all_offline_filters_and_z30_exports(page):
     gr = {row["id"]: raw for row, raw in bundled_gr_recipes()}
-    assert page.evaluate("new Set(filters.map(row => row.id)).size") == 65
-    assert page.locator("#looks button").count() == 66
+    assert page.evaluate("new Set(filters.map(row => row.id)).size") == 67
+    assert page.locator("#looks button").count() == 68
     page.locator('[data-tab="library"]').click()
-    for label, count in (("富士胶片", 7), ("柯达胶片", 8), ("电影 CineStill", 3),
+    for label, count in (("富士胶片", 8), ("柯达胶片", 9), ("电影 CineStill", 3), ("SpektraLab 印片", 2),
                          ("理光 GR", 3), ("黑白胶片", 13), ("尼康云创", 32), ("我的导入", 0)):
         page.locator("#categories").get_by_role("button", name=label, exact=True).click()
         assert page.locator("#cards article").count() == count
@@ -267,7 +286,7 @@ def test_all_65_offline_filters_and_z30_exports(page):
     page.locator("#photoFile").set_input_files(STREET)
     page.wait_for_selector('#graded[data-filter="original"]')
     page.locator("#pills").get_by_role("button", name="富士胶片", exact=True).click()
-    assert page.locator("#looks button").count() == 8
+    assert page.locator("#looks button").count() == 9
     page.locator("#pills").get_by_role("button", name="全部", exact=True).click()
     original = pixels(page)
     proof_ids = ["fuji-industrial-100", "fuji-pro-400h", "kodak-portra-800",
@@ -343,8 +362,8 @@ def test_all_65_offline_filters_and_z30_exports(page):
       }
       return durations;
     }""")
-    print(f"65 Pocket previews (ms): median {np.median(times):.2f}, max {max(times):.2f}; "
-          f"30 PLUT decodes (ms): median {np.median(decode_ms):.2f}, max {max(decode_ms):.2f}; "
+    print(f"{len(times)} Pocket previews (ms): median {np.median(times):.2f}, max {max(times):.2f}; "
+          f"{len(decode_ms)} PLUT decodes (ms): median {np.median(decode_ms):.2f}, max {max(decode_ms):.2f}; "
           f"minimum image change {min(changes):.2f}/255")
 
     font_path = Path("C:/Windows/Fonts/msyh.ttc")

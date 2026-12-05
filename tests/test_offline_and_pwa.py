@@ -25,6 +25,7 @@ import pytest
 import uvicorn
 
 from retouch_pipeline.camera_sync import WindowsShellCameraSync
+from retouch_pipeline.color import CubeLUT
 from retouch_pipeline.library import PhotoLibrary
 from retouch_pipeline.nikon_np3 import NikonRecipeSpec, _encode, parse_nikon_pc
 from server.app import app
@@ -49,7 +50,8 @@ def test_manifests_and_static_routes(bundle):
     catalog = client.get("/static/offline_manifest.json").json()
     manifest = client.get("/static/manifest.json").json()
     assert manifest["start_url"] == "./" and manifest["display"] == "standalone"
-    assert len(catalog["film_luts"]) == len(catalog["nikon_recipes"]) == 6
+    assert len(catalog["film_luts"]) == 8
+    assert len(catalog["nikon_recipes"]) == 6
     html = (bundle/"index.html").read_text(encoding="utf-8")
     assert len(re.findall(r'\bid="([^"]+)"', html)) == len(set(re.findall(r'\bid="([^"]+)"', html)))
     references = re.findall(r'(?:src|href)="([^"]+)"', html)
@@ -64,7 +66,11 @@ def test_manifests_and_static_routes(bundle):
         res = client.get("/static/"+path.removeprefix("./"))
         assert res.status_code == 200 and res.content == local.read_bytes()
     for r in catalog["film_luts"]:
-        assert "LUT_3D_SIZE 33" in (bundle/r["path"]).read_text(encoding="utf-8")
+        asset = bundle / r["path"]
+        if asset.suffix == ".gz":
+            assert CubeLUT.from_plut(asset.read_bytes()).table.shape == (33, 33, 33, 3)
+        else:
+            assert "LUT_3D_SIZE 33" in asset.read_text(encoding="utf-8")
     for r in catalog["nikon_recipes"]:
         assert parse_nikon_pc((bundle/r["path"]).read_bytes()).name
     for n in (192,512):

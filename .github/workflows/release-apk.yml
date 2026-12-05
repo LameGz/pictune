@@ -64,7 +64,7 @@ jobs:
           root = Path("dist_mobile")
           package = Path("PicTune-Pocket-Android.apk")
           assert package.stat().st_size <= 12_000_000
-          assert len(json.loads((root / "films.json").read_bytes())) == 30
+          assert len(json.loads((root / "films.json").read_bytes())) == 32
           assert len(json.loads((root / "cloud.json").read_bytes())) == 35
           assert json.loads((root / "assets/z30_tone_pack/builtin_presets.json").read_bytes())["count"] == 121
           assert sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) < 4_000_000
@@ -85,12 +85,12 @@ jobs:
           直接下载下方 **\`PicTune-Pocket-Android.apk\`** 即可安装到安卓手机（约 7.7 MB，100% 离线可用，无需登录 GitHub、无需连接电脑）。
 
           ### 核心功能亮点
-          - **65 套全彩滤镜 + 121 套 Z30 机身预设**：内置 32 套尼康云创 \`.NP3\`、3 套理光 GR \`.NP3\`、30 卷 GlassMeter 33³ 胶片 LUT 及 121 套 Z30 原生影调曲线，中位 8 ms 实时预览；支持离线导入自定义 \`.NP3 / .NCP / .cube / .zip\` 与「参考图提取影调」。
+          - **67 套内置滤镜 + 121 套 Z30 机身预设**：内置 32 套尼康云创 \`.NP3\`、3 套理光 GR \`.NP3\`、30 卷 GlassMeter 胶片 LUT、2 款 SpektraLab 印片 LUT 及 121 套 Z30 原生影调曲线，中位 8 ms 实时预览；支持离线导入自定义 \`.NP3 / .NCP / .cube / .zip\` 与「参考图提取影调」。
           - **一键「存进 Z30」机身槽位（C1–C9）**：在滤镜页即可呼出极简 3×3 槽位面板，通过 USB-C OTG 直写 Z30 256 点影调曲线（自动备份原槽位 + 内嵌防误覆盖确认 + 写后逐字节校验，绝不调用破坏性删槽）。
           - **多通道高速传图 & 离线智能挑片**：支持 **USB-C OTG 原片直传**、**净室 ISO 15740 Wi-Fi 无线直连 + 边拍边传**、**USB-C SD 读卡器**；内置 \`NEF+JPG\` 自动配对、连拍清晰度优选与 \`.NEF\` 内嵌 JPEG 秒开预览。
           - **4 款高质感离线 EXIF 相机相框 + Z30 快门次数查询**：支持 **光影边框 / 拍立得 / 35mm 胶片（带可选橙色 7 段 LCD 日期）/ 经典白框** 同屏实时预览与全尺寸无损导出，默认隐去 GPS，并可离线查看 Z30 总拍摄次数与机械快门次数。
 
-          > 注：本 APK 使用 Android Debug 签名并经 \`apksigner\` v1/v2 校验及 98 项离线资源逐字节核对；USB-C / 实验性 Wi-Fi 写入实体 Nikon Z30 建议首次先在 \`C9\` 槽位试用。
+          > 注：本 APK 使用 Android Debug 签名并经 \`apksigner\` v1/v2 校验及 全部离线资源逐字节核对；USB-C / 实验性 Wi-Fi 写入实体 Nikon Z30 建议首次先在 \`C9\` 槽位试用。
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" PicTune-Pocket-Android.apk --clobber

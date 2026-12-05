@@ -58,7 +58,7 @@ def sample_preview(kind: Demo):
     return Response(thumbnail(kind), media_type="image/jpeg", headers={"Cache-Control":"max-age=86400"})
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=len(STYLES))
 def style_thumbnail(preset):
     kind = "portrait" if "portrait" in preset else "commercial" if preset=="commercial_noir" else "landscape"
     source = sample(kind, 236)

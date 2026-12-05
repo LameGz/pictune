@@ -6,7 +6,7 @@
 
 ## 离线套色与导出
 
-- 「滤镜」保留原有 65 套内置滤镜，并新增独立的「Z30 机身 (121)」分类，可搜索并在自己的照片上预览。打开 NEF 时，编辑器使用最大的有效嵌入 JPEG。 [Z30 预设 MIT 许可和上游署名](../retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
+- 「滤镜」提供 67 套内置滤镜，含「SpektraLab 印片」中的柯达 VISION3 250D × 2383 和富士 C200 × Crystal Archive II。另有独立的「Z30 机身 (121)」分类，可搜索并在自己的照片上预览。打开 NEF 时，编辑器使用最大的有效嵌入 JPEG。 [Z30 预设 MIT 许可和上游署名](../retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
 - 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
 - Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。
 - 「导出」中的「保存原图 JPG」保存未经滤镜处理的图像。已有 JPEG 原字节保存，NEF 保存其 JPEG 预览。滤镜页的「存高清图」会应用当前滤镜。
@@ -66,7 +66,7 @@ npm run apk
 
 原生工程在 `android_shell/android/`，调试 APK 在 `android_shell/android/app/build/outputs/apk/debug/app-debug.apk`。首次 Gradle 编译需要联网取得依赖。
 
-更新滤镜资源时，在仓库根目录运行 `node scripts/bake_mobile_previews.mjs`。可用 `python scripts/sync_film_pack.py --check` 对照上游 30 份原始色表验证误差，或加 `--source-dir` 使用本地保存的原始文件。胶片色表在仓库里以 `.lut3d.gz` 保存，静态包和 APK 中以 `.lut3d.bin` 保存相同的 gzip 字节，供离线引擎直接解压。
+更新滤镜资源时，在仓库根目录运行 `node scripts/bake_mobile_previews.mjs`。可用 `python scripts/sync_film_pack.py --check` 对照上游 30 份原始色表验证误差，或加 `--source-dir` 使用本地保存的原始文件。胶片色表在仓库里以 `.lut3d.gz` 保存，静态包和 APK 中以 `.lut3d.bin` 保存相同的 gzip 字节，供离线引擎直接解压。要重建两款 SpektraLab 印片，请解压 [Windows 2.0.0-alpha.3 portable](https://github.com/JamesQiu2005/SpektraLab/releases/tag/spektralab-windows-v2.0.0-alpha.3)，在有 Vulkan 的 Windows 上运行 `python scripts/bake_spektralab_prints.py <解压目录>`。加 `--check` 可核对已提交的色表和独立测试色块。常规 APK 构建直接打包现有 LUT。
 
 ## 网页与主屏安装
 

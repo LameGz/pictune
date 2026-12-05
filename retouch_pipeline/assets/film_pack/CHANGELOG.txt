@@ -1,0 +1,28 @@
+SpektraLab print looks for PicTune
+
+Derived from spektrafilm by Andrea Volpato
+https://github.com/andreavolpato/spektrafilm
+Licensed CC BY-SA 4.0. See SPEKTRAFILM_LICENSE.txt for the original notice and terms.
+
+2026-12-05 — PicTune contributors sampled two new display-sRGB LUTs.
+
+  spektra-vision3-250d-2383.lut3d.gz
+      Kodak VISION3 250D negative printed onto Kodak 2383 print film
+  spektra-c200-crystal-archive.lut3d.gz
+      Fujifilm C200 negative printed onto Fujicolor Crystal Archive Type II paper
+
+The film and print profiles are by Andrea Volpato. The renderer is SpektraLab
+by JamesQiu2005 and contributors. The reference for these assets is the
+official Windows 2.0.0-alpha.3 portable release at commit
+44d05315268a1392f322b9503021b285cacd74ff.
+https://github.com/JamesQiu2005/SpektraLab/releases/tag/spektralab-windows-v2.0.0-alpha.3
+Portable ZIP SHA-256: d816b042b0e1ce68c0fb9790c85186abf12024dc197c66428c51a96c96e76765
+
+PicTune rendered ICC-tagged 16-bit sRGB patches with fixed exposure, grain,
+halation and glare switched off. The centres of the patches encode the
+negative-to-print colour response. A 33 x 33 x 33 lattice cannot reproduce
+spatial effects such as scanner sharpening. PicTune quantised each output to
+12 bits, then losslessly encoded mixed RGB-axis differences in PLUT. Both
+tables and their derivatives carry the attribution and CC BY-SA 4.0 terms
+above. Include this credit when sharing a fitted curve derived from these
+looks. The licence applies to the tables; photographs have their own rights.

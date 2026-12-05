@@ -36,20 +36,24 @@ const Offline = (() => {
       await new Response(stream.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(),
     );
     const size = 33, count = size ** 3 * 3;
-    const header = [80, 76, 85, 84, size, 16, 1, 12];
-    if (raw.length !== header.length + 2 * count || !header.every((v, i) => raw[i] === v))
+    const predictor = raw[6];
+    const header = [80, 76, 85, 84, size, 16, predictor, 12];
+    if ((predictor !== 1 && predictor !== 2) || raw.length !== header.length + 2 * count ||
+        !header.every((v, i) => raw[i] === v))
       throw Error("无效的 PLUT 33³ 色表");
-    const table = new Float32Array(count);
-    const row = size * 3;
-    for (let start = 0; start < count; start += row) {
-      for (let c = 0; c < 3; c++) {
-        let value = 0;
-        for (let i = start + c; i < start + row; i += 3) {
-          value = (value + raw[8 + i] + (raw[8 + count + i] << 8)) & 65535;
-          table[i] = value / 4095;
-        }
-      }
+    const values = new Uint16Array(count);
+    for (let i = 0; i < count; i++) {
+      const code = raw[8 + i] | (raw[8 + count + i] << 8);
+      values[i] = predictor === 2 ? (code >>> 1) ^ -(code & 1) : code;
     }
+    const strides = predictor === 2 ? [3, 3 * size, 3 * size * size] : [3];
+    for (const stride of strides) {
+      const block = size * stride;
+      for (let start = 0; start < count; start += block)
+        for (let i = start + stride; i < start + block; i++) values[i] += values[i - stride];
+    }
+    const table = new Float32Array(count);
+    for (let i = 0; i < count; i++) table[i] = values[i] / 4095;
     return { size, table, low: [0, 0, 0], high: [1, 1, 1] };
   }
   // .cube order is red-fastest. Each axis has independent input-domain bounds.
