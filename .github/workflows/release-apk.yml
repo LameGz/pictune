@@ -90,7 +90,7 @@ jobs:
           - **多通道高速传图 & 离线智能挑片**：支持 **USB-C OTG 原片直传**、**净室 ISO 15740 Wi-Fi 无线直连 + 边拍边传**、**USB-C SD 读卡器**；内置 \`NEF+JPG\` 自动配对、连拍清晰度优选与 \`.NEF\` 内嵌 JPEG 秒开预览。
           - **4 款高质感离线 EXIF 相机相框 + Z30 快门次数查询**：支持 **光影边框 / 拍立得 / 35mm 胶片（带可选橙色 7 段 LCD 日期）/ 经典白框** 同屏实时预览与全尺寸无损导出，默认隐去 GPS，并可离线查看 Z30 总拍摄次数与机械快门次数。
 
-          > 注：本 APK 使用 Android Debug 签名并经 \`apksigner\` v1/v2 校验及 全部离线资源逐字节核对；USB-C / 实验性 Wi-Fi 写入实体 Nikon Z30 建议首次先在 \`C9\` 槽位试用。
+          > 注：本 APK 使用 Android Debug 签名并经 \`apksigner\` v1/v2 校验及全部离线资源逐字节核对；USB-C / 实验性 Wi-Fi 写入实体 Nikon Z30 建议首次先在 \`C9\` 槽位试用。
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" PicTune-Pocket-Android.apk --clobber

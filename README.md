@@ -134,7 +134,7 @@ python -m http.server 8890 --directory dist_mobile
 | **伊尔福黑白 33³** | 7 | `HP5 Plus 400`、`FP4 Plus 125`、`Delta 100/400/3200`、`Pan F 50`、`XP2 Super 400` | [GlassMeter](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)（CC BY 4.0） |
 | **SpektraLab 印片 33³** | 2 | 柯达 VISION3 250D × 2383、富士 C200 × Crystal Archive II | spektrafilm · Andrea Volpato / SpektraLab，PicTune 改编，[CC BY-SA 4.0](retouch_pipeline/assets/film_pack/SPEKTRAFILM_LICENSE.txt) |
 
-手机打开「滤镜 → SpektraLab 印片」，或在桌面工作台点同名风格卡。柯达组合模拟日光电影负片印到 2383 拷贝片，富士组合模拟 C200 印到 Crystal Archive Type II 彩色相纸。两款 LUT 记录固定曝光下的颜色和明暗变化，合计约 83 KB。胶片颗粒、光晕和扫描锐化属于空间效果。[数据来源、生成方法与改动记录](retouch_pipeline/assets/film_pack/CHANGELOG.txt)
+手机打开「滤镜 → SpektraLab 印片」，或在桌面工作台点同名风格卡。柯达组合模拟日光电影负片印到 2383 拷贝片，富士组合模拟 C200 印到 Crystal Archive Type II 彩色相纸。两款 LUT 记录固定曝光下的颜色和明暗变化，合计约 83 KB。桌面联机工作台的柯达风格卡以 92% 混合 LUT，给人像保留更多暗部层次。颗粒、光晕和扫描锐化属于空间效果。[数据来源、生成方法与改动记录](retouch_pipeline/assets/film_pack/CHANGELOG.txt)
 
 ![街景与风光原图、柯达 250D 印片和富士 C200 印片的离线 JPEG 导出对照](docs/images/spektralab-prints.jpg)
 
