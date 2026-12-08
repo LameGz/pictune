@@ -11,6 +11,7 @@
 ![Offline Filters](https://img.shields.io/badge/离线滤镜-65%20全彩%20+%20121%20机身曲线-0ea5e9)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 ![Tests](https://img.shields.io/badge/Tests-202%20Passing-22c55e)
+[![LINUX DO](https://img.shields.io/badge/LINUX_DO-友情链接-ffb000?logo=linux&logoColor=white)](https://linux.do)
 
 [下载安卓 APK](#-方式一直接装安卓手机-apk推荐) · [界面与相框预览](#-界面与-exif-相框效果预览) · [Z30 无线/USB 直连](#-尼康-z30-无线直连与相机同步) · [65 套内置滤镜](#-65-套离线内置滤镜全家桶) · [桌面专业工作台](#-方式二本机-windows-启动完整工作台)
 
@@ -258,3 +259,9 @@ python -m retouch_pipeline batch "输入目录" -o runs/batch
 - **Z30 机身影调预设与 USB 协议实现**源自 MIT 许可的 **haotiandi1011-lgtm/1dlut-z30-filters**，并保留 **laoziocean-code/z-cloud-ai** 的 MIT 许可和 **nikonpc.com** 社区 NCP 数据来源。 [Z30 署名与许可证](retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
 - **尼康云创 32 套 `.NP3`（`retouch_pipeline/assets/nikon_cloud_pack/`）**：整理自 **Timor88/NikonNP3** 社区合集，仅作个人学习与离线体验，详见 [NOTICE.md](retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md)。
 - **可选研究权重（不随仓分发）**：`HuiZeng/Image-Adaptive-3DLUT` 代码遵循 [Apache-2.0](retouch_pipeline/assets/Image-Adaptive-3DLUT-LICENSE.txt)，其 FiveK 预训练权重由 `scripts/download_ai_lut.py` 按需下载至 `.gitignore` 忽略的 `models/` 目录；OpenCV Zoo YuNet 人脸模型遵循 [MIT](retouch_pipeline/YuNet-LICENSE.txt)。
+
+---
+
+## 🔗 友情链接
+
+- **[LINUX DO](https://linux.do)** — 真诚、友善、团结、专业，共建你我引以为荣之社区。
