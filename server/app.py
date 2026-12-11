@@ -49,7 +49,7 @@ origins = [s.strip() for s in os.getenv("PICTUNE_WEB_ORIGINS", "").split(",") if
 if origins:
     app.add_middleware(CORSMiddleware, allow_origins=origins,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"])
-for collection in ("film_luts", "nikon_recipes"):
+for collection in ("film_luts", "film_pack", "nikon_recipes"):
     app.mount("/static/assets/" + collection,
               StaticFiles(directory=ROOT/"retouch_pipeline/assets"/collection), name=collection)
 app.mount("/static", StaticFiles(directory=ROOT/"server/static", html=True), name="static")

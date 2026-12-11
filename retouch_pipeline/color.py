@@ -208,15 +208,21 @@ class CubeLUT:
 
     @classmethod
     def from_plut(cls, packed):
-        """Decode a gzip-compressed PLUT v1 table with 16-bit red-axis deltas."""
+        """Decode a red-fastest 33³ table with red-axis or mixed RGB deltas."""
         raw = gzip.decompress(packed)
         size = 33
         count = size**3 * 3
-        if len(raw) != 8 + 2*count or raw[:8] != b"PLUT\x21\x10\x01\x0c":
+        if (len(raw) != 8 + 2*count or raw[:6] != b"PLUT\x21\x10"
+                or raw[6] not in (1, 2) or raw[7] != 12):
             raise ValueError("无效的 PLUT 33³ 色表")
         low, high = np.frombuffer(raw, np.uint8, offset=8).reshape(2, count).astype(np.uint16)
-        delta = (low | (high << 8)).reshape(size, size, size, 3)
-        values = np.cumsum(delta, axis=2, dtype=np.uint16)
+        values = (low | (high << 8)).reshape(size, size, size, 3)
+        axes = (2,)
+        if raw[6] == 2:
+            values = (values >> 1) ^ (-(values & 1))
+            axes = (2, 1, 0)
+        for axis in axes:
+            np.cumsum(values, axis=axis, dtype=np.uint16, out=values)
         return cls.from_table(values.astype(np.float32) / 4095)
 
     @classmethod

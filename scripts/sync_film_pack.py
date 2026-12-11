@@ -16,7 +16,7 @@ from retouch_pipeline.color import CubeLUT
 
 UPSTREAM = "https://raw.githubusercontent.com/TrondW/glassmeter-film-looks/main/"
 DEST = ROOT / "retouch_pipeline/assets/film_pack"
-HEADER = b"PLUT\x21\x10\x01\x0c"
+GLASSMETER_SOURCE = "TrondW/glassmeter-film-looks"
 LIMIT = 0.5 / 255
 FILMS = {
     # Slug: (Chinese display name, English name, temperature, scene tags)
@@ -64,9 +64,9 @@ def source_cube(slug, source_dir=None):
     return (source_dir / name).read_bytes() if source_dir else fetch("luts/cube-srgb-33/" + name)
 
 
-def encode(cube, monochrome=False):
+def encode(cube, monochrome=False, *, cross_axis=False):
     if (cube.table.shape != (33, 33, 33, 3) or np.any(cube.low) or np.any(cube.scale != 32)
-            or cube.table.min() < 0 or cube.table.max() > 1):
+            or not np.isfinite(cube.table).all() or cube.table.min() < 0 or cube.table.max() > 1):
         raise ValueError("PLUT requires a 33³ sRGB cube in the 0–1 domain")
     table = cube.table
     if monochrome:
@@ -77,8 +77,15 @@ def encode(cube, monochrome=False):
     values = np.rint(table * 4095).astype(np.uint16)
     # Red is the fastest axis. Restart the predictor for each row and store byte planes.
     delta = np.diff(values, axis=2, prepend=np.zeros_like(values[:, :, :1]))
+    if cross_axis:
+        # Mixed differences concentrate smooth print transforms around zero.
+        # Zigzag packs the signed residuals into the low byte plane.
+        delta = np.diff(delta, axis=1, prepend=np.zeros_like(delta[:, :1]))
+        delta = np.diff(delta, axis=0, prepend=np.zeros_like(delta[:1]))
+        delta = (delta << 1) ^ (delta.view(np.int16) >> 15).astype(np.uint16)
+    header = b"PLUT" + bytes((33, 16, 2 if cross_axis else 1, 12))
     payload = (delta & 255).astype(np.uint8).tobytes() + (delta >> 8).astype(np.uint8).tobytes()
-    return gzip.compress(HEADER + payload, compresslevel=9, mtime=0)
+    return gzip.compress(header + payload, compresslevel=9, mtime=0)
 
 
 def catalog_entry(slug, info):
@@ -91,7 +98,7 @@ def catalog_entry(slug, info):
     return dict(id=slug, name=name, name_en=english, brand=BRANDS[brand], categories=categories,
                 temperature=temperature, monochrome=mono, size=33, scenes=scenes.split(),
                 tags=["胶片 LUT", "黑白" if mono else "彩色"], file=slug + ".lut3d.gz",
-                creator="GlassMeter by Glass Works", source="TrondW/glassmeter-film-looks")
+                creator="GlassMeter by Glass Works", source=GLASSMETER_SOURCE)
 
 
 def sync(source_dir=None, save_sources=None, check=False):
@@ -120,7 +127,11 @@ def sync(source_dir=None, save_sources=None, check=False):
     with ThreadPoolExecutor(max_workers=8) as workers:
         results = list(workers.map(process, catalog))
     if not check:
-        write(DEST / "catalog.json", (json.dumps(catalog, ensure_ascii=False, indent=2) + "\n").encode())
+        catalog_path = DEST / "catalog.json"
+        if catalog_path.is_file():
+            catalog.extend(row for row in json.loads(catalog_path.read_bytes())
+                           if row["source"] != GLASSMETER_SOURCE)
+        write(catalog_path, (json.dumps(catalog, ensure_ascii=False, indent=2) + "\n").encode())
         write(DEST / "LICENSE.txt", fetch("LICENSE"))
     sizes, errors = zip(*results)
     print(f"{len(sizes)} LUTs, {sum(sizes):,} bytes, {min(sizes):,}–{max(sizes):,} each, "

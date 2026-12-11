@@ -76,7 +76,7 @@ jobs:
           root = Path("dist_mobile")
           package = Path("PicTune-Pocket-Android.apk")
           assert package.stat().st_size <= 12_000_000
-          assert len(json.loads((root / "films.json").read_bytes())) == 30
+          assert len(json.loads((root / "films.json").read_bytes())) == 32
           assert len(json.loads((root / "cloud.json").read_bytes())) == 35
           assert json.loads((root / "assets/z30_tone_pack/builtin_presets.json").read_bytes())["count"] == 121
           assert sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) < 4_000_000

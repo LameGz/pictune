@@ -41,6 +41,20 @@
       "path": "assets/film_luts/kodak-ektar-100.cube",
       "size": 33,
       "source": "GlassMeter by Glass Works · CC BY 4.0"
+    },
+    {
+      "id": "spektra-vision3-250d-2383",
+      "name": "柯达 VISION3 250D × 2383",
+      "path": "assets/film_pack/spektra-vision3-250d-2383.lut3d.gz",
+      "size": 33,
+      "source": "spektrafilm · Andrea Volpato / SpektraLab · PicTune 改编 · CC BY-SA 4.0"
+    },
+    {
+      "id": "spektra-c200-crystal-archive",
+      "name": "富士 C200 × Crystal Archive II",
+      "path": "assets/film_pack/spektra-c200-crystal-archive.lut3d.gz",
+      "size": 33,
+      "source": "spektrafilm · Andrea Volpato / SpektraLab · PicTune 改编 · CC BY-SA 4.0"
     }
   ],
   "nikon_recipes": [
@@ -121,6 +135,16 @@
       "name": "🖤 大师同轴商业暗调",
       "path": "previews/commercial_noir.jpg",
       "film": null
+    },
+    "vision3_250d_print": {
+      "name": "柯达 VISION3 250D × 2383",
+      "path": "previews/vision3_250d_print.jpg",
+      "film": "spektra-vision3-250d-2383"
+    },
+    "c200_print": {
+      "name": "富士 C200 × Crystal Archive II",
+      "path": "previews/c200_print.jpg",
+      "film": "spektra-c200-crystal-archive"
     }
   },
   "samples": {
@@ -131,6 +155,8 @@
   "credits": [
     "assets/film_luts/LICENSE.txt",
     "assets/film_luts/ATTRIBUTION.md",
-    "assets/nikon_recipes/ATTRIBUTION.md"
+    "assets/nikon_recipes/ATTRIBUTION.md",
+    "assets/film_pack/SPEKTRAFILM_LICENSE.txt",
+    "assets/film_pack/CHANGELOG.txt"
   ]
 }

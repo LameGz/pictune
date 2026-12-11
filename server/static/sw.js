@@ -1,6 +1,6 @@
 "use strict";
 const prefix = "pictune:" + self.registration.scope + ":",
-  cacheName = prefix + "m2-v1";
+  cacheName = prefix + "m2-v2";
 const core = [
   "./",
   "index.html",

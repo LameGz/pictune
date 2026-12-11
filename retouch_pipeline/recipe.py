@@ -9,7 +9,8 @@ class RecipeV2(BaseModel):
     """One immutable revision. All scene controls are resolution independent."""
     model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
     preset_id: Literal["ai_auto", "portra_portrait", "fresh_jp_portrait", "velvia_landscape",
-                       "gold_film", "cinestill_cinema", "provia_clean", "commercial_noir"] = "ai_auto"
+                       "gold_film", "cinestill_cinema", "provia_clean", "commercial_noir",
+                       "vision3_250d_print", "c200_print"] = "ai_auto"
     strength: int = Field(80, ge=0, le=100)
     brightness: int = Field(0, ge=-100, le=100)
     warmth: int = Field(0, ge=-100, le=100)

@@ -305,7 +305,7 @@ def test_edge_mobile_z30_offline_and_mock_usb(scenario):
                       }
                       return results;
                     }""")
-                    assert fits == [614] * 65
+                    assert fits == [614] * 67
                     page.locator("#photoFile").set_input_files(
                         {"name": "Z30-test.NEF", "mimeType": "application/octet-stream", "buffer": nef})
                     expect(page.locator("#photoTitle")).to_contain_text("NEF 内嵌预览")

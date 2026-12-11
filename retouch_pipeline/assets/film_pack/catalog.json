@@ -689,5 +689,61 @@
     "file": "ilford-xp2-super-400.lut3d.gz",
     "creator": "GlassMeter by Glass Works",
     "source": "TrondW/glassmeter-film-looks"
+  },
+  {
+    "id": "spektra-vision3-250d-2383",
+    "name": "柯达 VISION3 250D × 2383",
+    "name_en": "Kodak VISION3 250D × Kodak 2383",
+    "brand": "Kodak",
+    "categories": [
+      "kodak",
+      "spektralab"
+    ],
+    "temperature": "neutral",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "日光",
+      "电影"
+    ],
+    "tags": [
+      "SpektraLab",
+      "胶片印片",
+      "彩色"
+    ],
+    "file": "spektra-vision3-250d-2383.lut3d.gz",
+    "creator": "Andrea Volpato · spektrafilm / SpektraLab",
+    "source": "JamesQiu2005/SpektraLab",
+    "license": "CC BY-SA 4.0",
+    "film_stock": "kodak_vision3_250d",
+    "print_stock": "kodak_2383"
+  },
+  {
+    "id": "spektra-c200-crystal-archive",
+    "name": "富士 C200 × Crystal Archive II",
+    "name_en": "Fujifilm C200 × Fujicolor Crystal Archive Type II",
+    "brand": "Fujifilm",
+    "categories": [
+      "fuji",
+      "spektralab"
+    ],
+    "temperature": "neutral",
+    "monochrome": false,
+    "size": 33,
+    "scenes": [
+      "日常",
+      "街拍"
+    ],
+    "tags": [
+      "SpektraLab",
+      "胶片印片",
+      "彩色"
+    ],
+    "file": "spektra-c200-crystal-archive.lut3d.gz",
+    "creator": "Andrea Volpato · spektrafilm / SpektraLab",
+    "source": "JamesQiu2005/SpektraLab",
+    "license": "CC BY-SA 4.0",
+    "film_stock": "fujifilm_c200",
+    "print_stock": "fujifilm_crystal_archive_typeii"
   }
 ]
