@@ -4,20 +4,33 @@
 
 # PicTune
 
-**专为尼康 Z30 与安卓摄影玩家打造的一体化「离线滤镜 APK · USB-C / Wi-Fi 直传 · 一键写机身曲线 · EXIF 相框 · AI 后期工作台」**
+**把尼康 Z30 的照片直传到安卓手机，离线挑片、调色、排版。回到电脑，还能做 RAW 显影和 AI 后期。**
 
 [![Release APK](https://img.shields.io/github/v/release/LameGz/pictune?label=下载%20APK&color=3DDC84&logo=android&logoColor=white)](https://github.com/LameGz/pictune/releases/latest)
 [![Build Android APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml/badge.svg)](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)
 ![Offline Filters](https://img.shields.io/badge/离线滤镜-65%20全彩%20+%20121%20机身曲线-0ea5e9)
 ![License](https://img.shields.io/badge/License-MIT-blue)
-![Tests](https://img.shields.io/badge/Tests-202%20Passing-22c55e)
+[![Tests](https://img.shields.io/badge/Tests-214%20Passing-22c55e)](CHANGELOG.md#验证记录)
 [![LINUX DO](https://img.shields.io/badge/LINUX_DO-友情链接-ffb000?logo=linux&logoColor=white)](https://linux.do)
 
-[下载安卓 APK](#-方式一直接装安卓手机-apk推荐) · [界面与相框预览](#-界面与-exif-相框效果预览) · [Z30 无线/USB 直连](#-尼康-z30-无线直连与相机同步) · [65 套内置滤镜](#-65-套离线内置滤镜全家桶) · [桌面专业工作台](#-方式二本机-windows-启动完整工作台)
+[下载安卓 APK](https://github.com/LameGz/pictune/releases/latest) · [快速开始](#快速开始) · [照片排版](#照片排版) · [更新日志](#更新日志)
+
+[界面与相框预览](#-界面与-exif-相框效果预览) · [Z30 无线与 USB 直连](#-尼康-z30-无线直连与相机同步) · [65 套内置滤镜](#-65-套离线内置滤镜全家桶) · [桌面工作台](#-桌面专业工作台亮点)
 
 </div>
 
 ---
+
+## 更新日志
+
+| 日期 | 版本 | 主要变化 |
+| --- | --- | --- |
+| 2026-12-12 | **开发中** | Pocket 和桌面工作台新增[照片排版](#照片排版)。调好色就能展示机身、添加胶卷片边、拼图或切图，也可以保留实况。 |
+| 2026-12-04 | [v1.0.0](https://github.com/LameGz/pictune/tree/v1.0.0) | 安卓端支持 Z30 直传、连拍挑片、65 套离线滤镜、121 套机身预设和四款 EXIF 相框。 |
+
+照片排版尚未随正式 APK 发布。想提前体验，可下载 [开发分支源码](https://github.com/LameGz/pictune/tree/feat/photo-composer)，然后[在本地预览](#本地预览排版)。
+
+[查看完整更新日志与验证记录 →](CHANGELOG.md)
 
 ## 📸 界面与 EXIF 相框效果预览
 
@@ -33,13 +46,12 @@
 
 ## 为什么做 PicTune？
 
-用尼康 Z30 外出拍照时，痛点往往非常集中：官方传输偶尔掉线、Z30（EXPEED 6）机内刷不进新款尼康云创 `0310` 灵活颜色配方、传统专业修图软件滑块太多太重、外拍没有电脑和网络时没法快速出片。
-
-**PicTune** 把原本分散的工作流合而为一：
+外拍结束，你可以在手机上从一组连拍里挑出最清楚的一张，套上喜欢的颜色，再把拍摄参数和照片一起发出去。回到电脑前，PicTune 还能帮你归档原片、精调色彩。
 
 | 模块 | 核心体验 | 适用场景 |
 |---|---|---|
-| **📱 PicTune Pocket（极简手机 APK）** | 仅 **~7.7 MB**、**100% 离线可用**。选图 → 刷 **65 套尼康云创 / 理光 GR / 真胶片滤镜**（中位 **8 ms** 切换）→ 同屏套 **光影 / 拍立得 / 35mm 胶片 / 经典白框** EXIF 相框 → 原尺寸高清直存相册。 | 外拍随手出片、断网离线修图、小红书/朋友圈极速发图 |
+| **📱 PicTune Pocket** | 离线预览 **65 套尼康云创、理光 GR 和胶片滤镜**。在滤镜页加光影、拍立得、35mm 胶片或经典白框，保存高清图。 | 外拍调色、快速加框 |
+| **[照片排版](#照片排版)** | 手机和桌面共用一套编辑器。支持 **95 款机身、25 种胶卷片边、9 套拼图、3 套切图**，可保存本机草稿。 | 展示器材、制作组照、发布九宫格 |
 | **⚡ USB-C / Wi-Fi 直传 + 智能挑片** | **USB-C OTG 流式原片直传** + 净室 **ISO 15740 Wi-Fi PTP/IP 边拍边传** + **SD 读卡器 SAF**；自带 **NEF+JPG 自动配对**、连拍清晰度优选、`.NEF` 内嵌 JPEG 秒开与 Z30 快门次数查询。 | 无电脑快速拉图、连拍去糊挑片、回家插线增量归档 |
 | **🎞️ 一键「存进 Z30」机身槽位** | 滤镜页一键呼出精简 **3×3 `C1–C9` 槽位面板**，通过 USB-C OTG 写入 121 套机身预设、当前滤镜转换曲线或「参考图提取影调」（写前自动备份 + 防误覆盖确认 + 逐字节校验）。 | 机身直出影调、离线预览与配方分享 |
 | **🖥️ 桌面专业工作台（可选增强）** | 回家连上 Windows 后端即可解锁：**16-bit 相机 RAW 显影（`rawpy` -2 EV 高光预留）**、**HuiZeng AI 一键变好看**、**参考图一键抄色**、**一句话 AI 修图（OpenAI 兼容 / Ollama）**、**5 套创意设计海报**与 **S0–S6 商业同轴光影质检**。 | RAW 精修、16-bit 无损 TIFF 交付、商业级暗调后期 |
@@ -47,12 +59,6 @@
 ---
 
 ## 快速开始
-
-### 照片排版
-
-在工作台点「照片排版」，或在 Pocket 点顶部「排版」。当前成片与拍摄信息会一起带入，也可直接添加多张照片。支持 95 款机身、可编辑 EXIF 印框、25 种胶卷片边、石英日期后背、9 套拼图、3 套社交切图和实况照片。原有相框、滤镜和相机同步入口保持不变。
-
-轻量版可在「排版 → 偏好」下载或导入机身与字体素材。完全离线使用可先运行 `python scripts/gear_pack.py`，再用 `python scripts/build_mobile_app.py --with-gear` 构建。详见 [排版操作、离线素材、实况兼容性与来源说明](docs/photo-composer.md)。
 
 ### 📱 方式一：直接装安卓手机 APK（推荐，免配任何环境）
 
@@ -100,9 +106,48 @@ python scripts/download_ai_lut.py
 
 ```bash
 python scripts/build_mobile_app.py
-# 生成完全自包含的 dist_mobile/（约 3.6 MB），可直接托管到任意 HTTPS 静态站点
+# 默认生成小于 4 MB 的 dist_mobile/，机身图片和附加字体可按需安装
 python -m http.server 8890 --directory dist_mobile
 ```
+
+---
+
+## 照片排版
+
+手机点顶部 **「排版」**，桌面点 **「照片排版」**。选中的照片会带上当前调色效果和可用的拍摄信息。也可以直接点「试用样片」，先看看效果。
+
+<p align="center">
+  <img src="docs/images/pocket-film.jpg" alt="水印页为街景加上 Kodak Portra 400 胶卷片边" width="31%" />
+  <img src="docs/images/pocket-triptych.jpg" alt="电影三联把三张照片横向取景后纵向拼成一张组照" width="31%" />
+  <img src="docs/images/pocket-slice9.jpg" alt="九宫格切图预览显示单张风光照片的九个分区和导出顺序" width="31%" />
+</p>
+
+<p align="center">胶卷片边　·　电影三联　·　九宫格切图</p>
+
+| 想做什么 | 在排版里怎么操作 |
+| --- | --- |
+| 展示拍摄器材 | 在「机身」搜索 Z30 等型号。可选 81 款数码机身和 14 款胶片机身，竖图可旋转机身或交换左右位置。 |
+| 给一组照片统一署名 | 在「水印」选择居中或左右分栏，编辑 EXIF 显示内容和签名。在「导出作品」选择全部照片。原文件的 EXIF 保持不变。 |
+| 做一张胶片风格的照片 | 进入「水印 → 胶卷片边」，从 25 种片边中选择一款，再选 135、半格、XPan 或 120 画幅。可叠加 LCD 或 LED 日期。 |
+| 把多张照片拼成一张 | 进入「拼图」选电影三联、九宫格、长图或对比模板。拖动单格调整取景，双击复位。 |
+| 把一张照片切成多张 | 在「拼图 → 社交切图」选九宫格、三联横切或四宫格。分别得到 9、3 或 4 张独立 JPG，预览线和编号不会印在照片上。 |
+
+**导出时**，JPG 宽度可选 1440、2160 或 4096 像素。切图按每张的宽度计算。例如，九宫格切图选 1440，会得到 9 张宽度各为 1440 像素的图片。桌面工作台仍可单独导出 16 位 TIFF。
+
+**保留实况**时，导入带视频的 Motion Photo，或同时选中同名的照片与 MOV / MP4。拼图或切图后点「预览实况」，在导出面板勾选「保留实况照片」。视频最长 3 秒，默认静音，可选择保留首张实况原声。播放效果取决于设备编解码能力和相册支持。
+
+### 本地预览排版
+
+在仓库根目录运行以下命令，只需 Python 3.11 及以上版本。
+
+```bash
+python scripts/build_offline_web.py
+python -m http.server 8890 --bind 127.0.0.1 --directory dist_offline
+```
+
+用浏览器打开 [桌面工作台](http://127.0.0.1:8890/) 或 [Pocket](http://127.0.0.1:8890/mobile/)。水印、胶卷片边、拼图和切图可以直接试用。机身图片和三套附加字体约 30 MB，在「排版 → 偏好」选择「下载素材」或「导入 .ptgear」。安装后可离线使用。
+
+[排版操作与快捷键](docs/photo-composer.md) · [预装离线素材](docs/photo-composer.md#本地安装素材) · [安卓实况导出](android_shell/README.md#照片排版与实况导出) · [截图样片署名](server/static/mobile/samples/NOTICE.md)
 
 ---
 
@@ -171,10 +216,10 @@ flowchart LR
     USB["Windows USB / FTP\n(修复版 CameraSync)"]
   end
 
-  subgraph Mobile["PicTune Pocket · 安卓 APK / 离线 PWA (~8 MB)"]
+  subgraph Mobile["PicTune Pocket · 安卓 APK / 离线 PWA"]
     MUI["极简 3-Tab 手机端\n滤镜 · 云创库 · 同步"]
     JSE["纯前端离线引擎\n33³ .lut3d.gz · NP3/NCP 解析\nIndexedDB · 8ms 实时预览"]
-    NAT["Capacitor 原生桥\nNikonPtpWifi · PhotoExport\nCameraFolderPicker"]
+    NAT["Capacitor 原生桥\nNikonPtpWifi · PhotoExport\nCameraFolderPicker · MotionMuxer"]
   end
 
   subgraph Desktop["可选：Windows / NAS 增强后端 (FastAPI)"]
@@ -183,6 +228,10 @@ flowchart LR
     NP3["Python 尼康 NP3 双向引擎\n0310 / 0300 / NCP"]
   end
 
+  LAYOUT["手机与桌面共用照片排版\n机身 · 水印 · 拼图 · 切图"]
+  JSE --> LAYOUT
+  ENG -->|PNG| LAYOUT
+  LAYOUT -->|安卓保存| NAT
   Z30W --> NAT
   SD --> NAT
   NAT <--> MUI
@@ -215,15 +264,18 @@ pictune/
 │   ├── app.py / studio.py / sync_cloud.py   # FastAPI 服务与全量 REST/SSE 接口
 │   └── static/
 │       ├── mobile/            # 极简 3-Tab 手机版前端（APK & PWA 首页）
+│       ├── composer/          # 手机与桌面共用的排版编辑器、胶卷片边和实况导出
 │       ├── np3_browser.js     # 纯浏览器端 .NP3/.NCP/ZIP 解析与 Z30 导出
 │       ├── offline_engine.js  # 纯浏览器端 .lut3d.gz 与 NP3 8ms 实时渲染
 │       └── index.html         # 桌面全功能专业工作台
 ├── android_shell/             # 极简 Capacitor Android 壳与原生 Java 插件
-│   └── native/                # NikonPtpWifi.java / PhotoExport.java / CameraFolderPicker.java
+│   └── native/                # 相机传图、相册保存和实况视频封装
 ├── scripts/                   # 离线打包、胶片压缩、预览烘焙与实拍对照脚本
+│   └── gear_pack.py           # 生成并校验可选的机身与字体素材包
 ├── .github/workflows/         # 自动构建 Android APK & 部署 GitHub Pages
 ├── docs/                      # 技术调研、架构蓝图与审计报告
-└── tests/                     # 202 项全栈自动化测试（含无头手机断网实测）
+├── CHANGELOG.md               # 开发中功能、版本记录与验证范围
+└── tests/                     # 后端、相机协议、排版与浏览器离线测试
 ```
 
 </details>
@@ -232,8 +284,9 @@ pictune/
 <summary>⌨️ CLI 命令行与核心 REST API 速查</summary>
 
 ```powershell
-# 运行全部 202 项自动化测试（含后端、USB/PTP 模拟相机、离线浏览器实测）
+# 运行全量测试，或单独验证排版
 python -m pytest -q
+python -m pytest -q tests/test_composer.py
 
 # 打包极简手机纯静态离线包 dist_mobile/
 python scripts/build_mobile_app.py
@@ -248,7 +301,7 @@ python -m retouch_pipeline batch "输入目录" -o runs/batch
 | **Z30 无线与同步** | `POST /sync/ptpip/connect` · `GET /sync/ptpip/photos` · `POST /sync/ptpip/import` · `GET /sync/usb/devices` · `POST /sync/usb/import` · `POST /sync/folder` · `GET /sync/events` (SSE) |
 | **持久照片库** | `GET/POST /library/assets` · `GET /library/dates` · `POST /library/assets/{id}/open` · `PATCH/DELETE /library/assets/{id}` |
 | **尼康云创配方** | `GET /nikon/recipes` · `POST /nikon/recipes/import` · `POST /session/{sid}/apply-np3/{id}` · `POST /session/{sid}/export-np3` |
-| **工作台调色** | `POST /session` · `POST /session/{sid}/update` · `POST /session/{sid}/instruct` · `POST /session/{sid}/reference` · `POST /session/{sid}/export?format=jpg\|tiff16` |
+| **工作台调色** | `POST /session` · `POST /session/{sid}/update` · `POST /session/{sid}/instruct` · `POST /session/{sid}/reference` · `POST /session/{sid}/export?format=jpg\|png\|tiff16` |
 | **创意海报** | `GET /creative/styles` · `POST /creative/prompt` · `POST /creative/generate` |
 
 </details>
@@ -257,8 +310,9 @@ python -m retouch_pipeline batch "输入目录" -o runs/batch
 
 ## 致谢与开源授权边界
 
-本项目严格区分核心代码与第三方素材授权，便于个人自用与后续合规裁剪：
+本项目的核心代码与第三方素材分别遵循各自的授权说明。
 
+- **照片排版**采用 [GearLab 1.1.7](https://github.com/vacate0506/GearLab/tree/7c73eb80d2f092665b7a84c3e5c9ad78092ffcfd) 的机身目录、屏幕坐标和胶卷参数。默认构建不含上游机身图片和字体。请在分发带素材的安装包前核对[素材来源和授权说明](docs/photo-composer.md#来源与校验)。
 - **核心工程与算法**：本仓库自研代码、净室 ISO 15740 PTP/IP 实现、暗房/MKL 迁移与 `.NP3` 编解码器均为开源实现；设计参考了 `LUMEN RAW`（MIT）、`LightCraft`（MIT/Apache-2.0）、`ssssota/nikon-flexible-color-picture-control`（MIT）、`b-z/Nikon-Recipes-to-LR-Profiles`（MIT）与 `darktable`。
 - **GlassMeter 30 卷胶片 LUT（`retouch_pipeline/assets/film_pack/` & `film_luts/`）**：署名 **TrondW / GlassMeter**，采用 **CC BY 4.0**，详见 [ATTRIBUTION.md](retouch_pipeline/assets/film_pack/ATTRIBUTION.md)。
 - **理光 GR 原生 `.NP3`（`retouch_pipeline/assets/nikon_gr_pack/`）**：源自 **yunmin311/nikon-np3-recipes**，保留署名说明，详见 [ATTRIBUTION.md](retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md)。

@@ -1,12 +1,14 @@
 # PicTune Pocket 安卓安装与 Z30 同步
 
+[下载 APK](#下载-apk) · [照片排版与实况导出](#照片排版与实况导出) · [本地构建](#本地构建) · [更新日志](../CHANGELOG.md)
+
 ## 下载 APK
+
+已发布安装包见 [GitHub Releases](https://github.com/LameGz/pictune/releases)。`v1.0.0` 包含滤镜页的四款 EXIF 相框。要试用顶部的「排版」，请下载[开发分支源码](https://github.com/LameGz/pictune/tree/feat/photo-composer)并按[本地构建](#本地构建)操作。
 
 在 [GitHub Actions 构建记录](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml) 选择成功的运行，下载 **PicTune-Pocket-Android** Artifact，解压后打开 **PicTune-Pocket-Android.apk**。安卓提示时，为当前文件管理器开启「安装未知应用」。维护者可手动运行工作流，相关代码推送到 main 时也会自动构建。云端调试签名可能随构建改变，如遇签名冲突，请先备份本机导入的配方再决定是否卸载旧版。
 
 ## 离线套色与导出
-
-- 顶部「排版」可直接处理当前调色结果，支持机身、印框、胶卷片边、拼图与实况切图。可在偏好中安装素材。预装素材的本地版本先在根目录运行 `python scripts/gear_pack.py`，再在 android_shell 下运行 `npm ci` 和 `npm run apk:gear`。参见 [排版与素材说明](../docs/photo-composer.md)。
 
 - 「滤镜」保留原有 65 套内置滤镜，并新增独立的「Z30 机身 (121)」分类，可搜索并在自己的照片上预览。打开 NEF 时，编辑器使用最大的有效嵌入 JPEG。 [Z30 预设 MIT 许可和上游署名](../retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
 - 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
@@ -14,6 +16,22 @@
 - 「导出」中的「保存原图 JPG」保存未经滤镜处理的图像。已有 JPEG 原字节保存，NEF 保存其 JPEG 预览。滤镜页的「存高清图」会应用当前滤镜。
 - 在「滤镜 → 相框」选择经典白框、光影、拍立得或胶片，实时预览后用「存高清图」保存。各款均可显示日期和滤镜名，拍立得支持题词，胶片可加橙色日期。「导出 → 快门数 / EXIF 信息」显示有记录的总拍摄次数和机械快门次数。 [Nikon LensData 解码表 MIT 许可](../server/static/mobile/NikonLensData-MIT.txt)
 - 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。这个路径只保留基础参数，Z30 会丢弃曲线。
+
+## 照片排版与实况导出
+
+在「滤镜」调好颜色，点顶部「排版」。如果想先试用，直接进入「排版」并点「试用样片」。
+
+1. 点 **「水印 → 胶卷片边」** 试用胶卷和日期。要展示机身，先在「偏好 → 机身与字体」下载约 30 MB 的素材，或点「导入 .ptgear」选择本地文件。
+2. 点 **「＋ 添加」** 选多张照片，在「拼图」里选「电影三联」等模板。要把一张图分成多张，先选中它，再向下滑到「社交切图」选择模板。
+3. 点 **「导出作品」**，选择宽度和画质，再点「保存 JPG」。Android 10 及以上默认写入 `Pictures/PicTune/`。切图会依次写入多个文件。
+
+**保留动态画面**时，在排版区直接添加 Motion Photo，或一次选中同名的照片和视频，例如 `IMG_001.jpg` 和 `IMG_001.mov`。缩略图出现 LIVE 标记后，切到「拼图」并点「预览实况」。在「导出作品」勾选「保留实况照片」，需要声音时再勾选「保留首张实况原声」。输出文件名以 `MVIMG_` 开头。
+
+部分相册只显示静态封面。实况视频最长 3 秒，Android 原生封装支持 AAC 原声。如果设备无法编码 H.264，可取消勾选「保留实况照片」再保存。
+
+要在下次打开时**继续编辑**，在「偏好」开启「在此设备保留照片与排版」。关闭该选项会清除已保存的草稿。
+
+[查看排版示例](../README.md#照片排版) · [完整操作说明](../docs/photo-composer.md)
 
 ## USB-C OTG 浏览和保存原片
 
@@ -68,7 +86,22 @@ npm run apk
 
 原生工程在 `android_shell/android/`，调试 APK 在 `android_shell/android/app/build/outputs/apk/debug/app-debug.apk`。首次 Gradle 编译需要联网取得依赖。
 
-更新滤镜资源时，在仓库根目录运行 `node scripts/bake_mobile_previews.mjs`。可用 `python scripts/sync_film_pack.py --check` 对照上游 30 份原始色表验证误差，或加 `--source-dir` 使用本地保存的原始文件。胶片色表在仓库里以 `.lut3d.gz` 保存，静态包和 APK 中以 `.lut3d.bin` 保存相同的 gzip 字节，供离线引擎直接解压。
+### 预装机身与字体
+
+默认构建保留轻量包。要在没有网络的手机上直接使用全部机身和字体，从仓库根目录运行以下命令。
+
+```sh
+python scripts/gear_pack.py
+cd android_shell
+npm ci
+npm run apk:gear
+```
+
+第一步会下载固定版本的 GearLab 并校验素材。如果已有对应版本的本地仓库，可改用 `python scripts/gear_pack.py --source ../GearLab`。生成的 `.ptgear` 文件位于 `data/`，也能单独导入轻量版。参见[素材与分发说明](../docs/photo-composer.md#来源与校验)。
+
+### 更新滤镜资源
+
+在仓库根目录运行 `node scripts/bake_mobile_previews.mjs`。可用 `python scripts/sync_film_pack.py --check` 对照上游 30 份原始色表验证误差，或加 `--source-dir` 使用本地保存的原始文件。胶片色表在仓库里以 `.lut3d.gz` 保存，静态包和 APK 中以 `.lut3d.bin` 保存相同的 gzip 字节，供离线引擎直接解压。
 
 ## 网页与主屏安装
 
