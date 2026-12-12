@@ -208,7 +208,7 @@ def test_composer_templates_and_shortcuts(page):
     enter(page, [SAMPLES / "street.jpg", SAMPLES / "portrait.jpg", SAMPLES / "landscape.jpg"])
     mode(page, "collage")
     buttons = page.locator('[data-bind="grid.template"]')
-    assert buttons.count() == 18
+    assert buttons.count() == 19
     page.wait_for_function("""() => [...document.querySelector('#composer').shadowRoot
         .querySelectorAll('canvas.sample')].every(c=>c.width!==300 && c.width>0)""")
     assert buttons.evaluate_all("""els=>new Set(els.slice(0,6)
@@ -256,7 +256,7 @@ def test_editorial_photos_title_and_export(page):
         assert np.std(np.asarray(img)[400:1300, 100:800]) > 20
 
 
-def spread_sources():
+def grid_sources():
     # Channel R identifies the source, G and B increase across its surface.
     files = []
     for i in range(16):
@@ -271,96 +271,89 @@ def spread_sources():
     return files
 
 
-@pytest.mark.parametrize("frame", ["clean", "instant", "album", "negative"])
-def test_swipe_sixteen_photos_nine_exports(page, frame):
-    enter(page, spread_sources())
-    mode(page, "collage")
-    assert page.locator('[data-bind="spread.mode"][value=swipe]').get_attribute("aria-pressed") == "true"
-    assert page.locator("#strip button.used").count() == 16
-    assert page.locator('[data-bind="spread.pages"]').input_value() == "9"
-    assert page.locator('[data-bind="spread.cut"]').input_value() == "50"
-    if frame != "clean":
-        wait_paint(page, f'[data-bind="spread.frame"][value="{frame}"]')
-    assert page.locator('[data-bind="spread.frame"][aria-pressed=true]').get_attribute("value") == frame
-    button(page, "swipe").click()
-    assert page.locator("#reader canvas").count() == 9
-    button(page, "pageNext").click()
-    page.locator("#readerNav strong").filter(has_text="02 / 09").wait_for()
-    page.locator('#panel [data-do="back"]').first.click()
-    downloads = []
-    page.on("download", downloads.append)
-    button(page, "save").click()
-    page.locator('[data-bind="out.width"]').select_option("1440")
-    assert "共 9 张" in page.locator("#sizeInfo").text_content()
-    button(page, "export").click()
-    page.locator("#progress").wait_for(state="hidden", timeout=60000)
-    assert "已导出 9 / 9" in page.locator("#toast").text_content()
-    page.wait_for_timeout(300)
-    assert len(downloads) == 9
-    seen = set()
-    previous = None
-    for i, d in enumerate(sorted(downloads, key=lambda d: d.suggested_filename)):
-        assert d.suggested_filename.endswith(f"-swipe-{i + 1:02}.jpg")
-        with Image.open(d.path()) as img:
-            assert img.size == (1440, 1440)
-            a = np.asarray(img).astype(np.int16)
-        # The outside quarters of each page cover its two different columns.
-        rows = [200, 540, 900, 1240]
-        for x in [350, 1090]:
-            seen.update(np.rint((a[rows, x, 0] - 20) / 14).astype(int))
-        if previous is not None:
-            # Test all 8 seams, including the 3→4 and 6→7 overview row wraps.
-            assert np.max(np.abs(previous[rows, -1] - a[rows, 0])) < 8
-            assert np.max(np.abs(a[rows, 0, 1] - 126)) < 6
-            assert (previous[rows, 1040, 1] < a[rows, 380, 1]).all()
-        previous = a
-    assert seen == set(range(16))
+@pytest.mark.parametrize("page", [True, False], indirect=True)
+def test_main_collage_and_layout_shortcuts(page):
+    assert page.locator("header #openComposer, header #openCollage").count() == 0
+    page.locator("#openCollage").click()
+    page.locator("#desk:not(.busy) #controls .templates").first.wait_for()
+    assert page.locator('[data-do="mode"][value=collage]').get_attribute("aria-pressed") == "true"
+    assert page.locator("#example").is_visible()
+    with page.expect_file_chooser() as files:
+        page.locator('#empty [data-do="add"]').click()
+    assert files.value.is_multiple()
+    files.value.set_files([SAMPLES / "landscape.jpg", SAMPLES / "street.jpg"])
+    page.locator("#preview[data-mode=collage]").wait_for()
+    assert page.locator("#strip button.used").count() == 2
+    button(page, "close").click()
+    page.locator("#openComposer").click()
+    page.locator("#preview[data-mode=watermark]").wait_for()
+    assert page.locator("#strip button").count() == 2
+    button(page, "close").click()
+    page.locator("#openCollage").click()
+    page.locator("#preview[data-mode=collage]").wait_for()
+    assert page.locator("#strip button").count() == 2
 
 
 @pytest.mark.parametrize("page", [True, False], indirect=True)
-def test_swipe_edit_and_restore(page):
-    enter(page, spread_sources())
-    mode(page, "collage")
-    assert page.locator("#desk").evaluate("el=>el.scrollWidth===el.clientWidth")
-    button(page, "swapSpread").click()
-    page.locator("#preview").click(
-        position={"x": 16, "y": page.locator("#preview").bounding_box()["height"] - 20}
-    )
-    assert page.locator("#strip button").first.get_attribute("aria-label") != "strip-00.png"
-    button(page, "swapSpread").click()
-    page.locator("#strip button").first.click()
-    assert page.locator("#strip button").first.get_attribute("aria-label") == "strip-00.png"
-    page.locator('[data-bind="spread.pages"]').select_option("6")
-    page.locator('[data-bind="spread.aspect"]').select_option("4:5")
-    page.locator('[data-bind="spread.cut"]').fill("35")
-    page.locator('[data-bind="photo.zoom"]').fill("150")
-    wait_paint(page, '[data-bind="spread.style"][value=double]')
-    wait_paint(page, '[data-bind="spread.style"][value=wide]')
-    wait_paint(page, '[data-bind="spread.style"][value=half]')
-    button(page, "swipe").click()
-    assert page.locator("#reader canvas").count() == 6
-    assert page.locator("#reader canvas").first.evaluate("c=>[c.width,c.height]") == [720, 900]
-    assert page.locator("#reader").evaluate("r=>Math.abs(r.scrollWidth-6*r.clientWidth)<5")
-    page.locator('#panel [data-do="back"]').first.click()
-    wait_paint(page, '[data-bind="spread.mode"][value=regular]')
-    assert page.locator("#strip button.used").count() == 9
-    wait_paint(page, '[data-bind="spread.mode"][value=swipe]')
+def test_sixteen_photos_one_grid(page):
+    page.locator("#openCollage").click()
+    page.locator("#desk:not(.busy) #controls > :first-child").wait_for()
+    page.locator("#files").set_input_files(grid_sources())
+    page.locator("#preview[data-mode=collage]").wait_for()
     assert page.locator("#strip button.used").count() == 16
-    button(page, "next").click()
-    assert page.locator("#strip button").first.get_attribute("aria-label") == "strip-01.png"
+    assert page.locator('[data-bind="grid.template"][aria-pressed=true]').get_attribute("value") == "gridAll"
+    assert page.locator("#reader, [data-do=swipe], [data-bind^='spread.']").count() == 0
+    button(page, "save").click()
+    page.locator('[data-bind="out.width"]').select_option("1440")
+    assert "共 1 张" in page.locator("#sizeInfo").inner_text()
+    with page.expect_download() as download:
+        button(page, "export").click()
+    with Image.open(download.value.path()) as img:
+        assert img.size == (1440, 1440)
+        red = np.asarray(img)[180::360, 180::360, 0].astype(int)
+        np.testing.assert_allclose(red, 20 + 14 * np.arange(16).reshape(4, 4), atol=4)
+
+
+def test_resume_editor_across_home_and_layout(page):
+    page.locator('[data-sample="landscape"]').click()
+    page.locator("#graded[data-filter]").wait_for()
+    page.locator('[data-tool="adjust"]').click()
+    page.locator("#brightness").fill("42")
+    page.locator("#openCollage").click()
+    page.locator("#preview[data-mode=collage]").wait_for()
+    assert page.locator("#strip button").count() == 1
+    button(page, "close").click()
+    page.locator("#openComposer").click()
+    page.locator("#preview[data-mode=watermark]").wait_for()
+    assert page.locator("#strip button").count() == 1
+    button(page, "close").click()
+    page.locator("#toStart").click()
+    assert page.locator("#welcome").is_visible()
+    assert "landscape.jpg" in page.locator("#resumeEdit").inner_text()
+    page.locator("#resumeEdit").click()
+    page.locator('[data-tab="library"]').click()
+    page.locator("#backToEdit").click()
+    assert page.locator("#editor").is_visible()
+    assert page.locator("#brightness").input_value() == "42"
+    assert page.locator('[data-tool="adjust"]').get_attribute("aria-selected") == "true"
+
+
+def test_try_grid_and_restore_manual_layout(page):
+    page.locator("#openCollage").click()
+    button(page, "demo").click()
+    page.locator("#preview[data-mode=collage]").wait_for()
+    assert page.locator("#strip button").count() == 3
+    wait_paint(page, '[data-bind="grid.template"][value=print]')
     button(page, "prefs").click()
     page.locator('[data-bind="prefs.remember"]').check()
     page.locator('#panel [data-do="back"]').first.click()
     button(page, "close").click()
     page.wait_for_timeout(400)
     page.reload()
-    enter(page)
-    assert page.locator('[data-bind="spread.pages"]').input_value() == "6"
-    assert page.locator('[data-bind="spread.cut"]').input_value() == "35"
-    assert page.locator('[data-bind="photo.zoom"]').input_value() == "150"
-    button(page, "resetSpread").click()
-    assert page.locator('[data-bind="spread.pages"]').input_value() == "9"
-    assert page.locator('[data-bind="photo.zoom"]').input_value() == "100"
+    page.locator("#openCollage").click()
+    page.locator("#preview[data-mode=collage]").wait_for()
+    assert page.locator("#strip button").count() == 3
+    assert page.locator('[data-bind="grid.template"][value=print]').get_attribute("aria-pressed") == "true"
 
 
 def test_independent_slices_preserve_order_and_seam(page):

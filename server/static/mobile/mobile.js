@@ -74,10 +74,21 @@ async function response(url, options) {
   if (!result.ok) throw Error("读取失败 · HTTP " + result.status);
   return result;
 }
+function setEditing(on) {
+  $("filter").classList.toggle("editing", on);
+  $("editor").hidden = !on;
+  $("welcome").hidden = on;
+  $("resumeEdit").hidden = !photo;
+  $("resumeEdit").querySelector("span").textContent = photo?.name || "";
+  const label = on ? "换照片" : "选照片";
+  $("choose").setAttribute("aria-label", label);
+  $("choose").querySelector("strong").textContent = label;
+}
 function tab(id) {
+  $("toStart").hidden = id !== "filter" || $("editor").hidden;
   for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
   for (const button of document.querySelectorAll("nav button")) {
-    const active = button.dataset.tab === id;
+    const active = button.dataset.tab === (id === "library" ? "filter" : id);
     if (active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
@@ -341,6 +352,10 @@ function drawLibrary() {
 async function select(row) {
   current = row;
   if (row && !row.z30) lastColorLook = row;
+  if (photo && !$("library").hidden) {
+    setEditing(true);
+    setTool("looks");
+  }
   tab("filter");
   for (const b of $("looks").children) {
     const active = b.dataset.id === (row?.id || "original");
@@ -424,8 +439,7 @@ async function openPhoto(blob, name) {
   $("before").getContext("2d").drawImage(proxy, 0, 0);
   proxy.width = proxy.height = 1;
   $("photoTitle").textContent = name + (raw ? " · NEF 内嵌预览" : " · 长按看原图");
-  $("welcome").hidden = true;
-  $("editor").hidden = $("replacePhoto").hidden = false;
+  setEditing(true);
   $("strength").value = 100;
   $("brightness").value = $("warmth").value = 0;
   $("amount").value = "100%";
@@ -643,7 +657,7 @@ function scheduleFrameCards() {
 }
 function outOpened() {
   $("saveOriginal").disabled = !photo;
-  $("originalHint").textContent = photo ? photo.name + (photo.raw ? " · 保存内嵌 JPEG" : " · 原尺寸") : "在滤镜页选一张照片。";
+  $("originalHint").textContent = photo ? photo.name + (photo.raw ? " · 保存内嵌 JPEG" : " · 原尺寸") : "在「修图」里选一张照片。";
   if (!photo) {
     $("exifDetails").replaceChildren(el("div", "选一张照片后读取 EXIF。"));
     return;
@@ -682,11 +696,14 @@ function selectSiblingLook(direction) {
   showLookToast(next._lookRow?.name || "原图");
 }
 
-$("openComposer").onclick = task(async () => {
+const launchComposer = task(async (mode) => {
   const { openComposer } = await import("./composer/editor.js");
-  const p = photo, r = recipe(current, true);
+  const p = $("editor").hidden ? null : photo, r = recipe(current, true);
   const unedited = !current && !r.brightness && !r.warmth && !p?.raw;
   await openComposer({
+    mode,
+    pocket: true,
+    samples: ["street", "landscape", "portrait"].map(name => "./samples/" + name + ".jpg"),
     save: saveBlob,
     decode: async (file) => (await photoInput(file, file.name)).bitmap,
     current: p && {
@@ -1235,7 +1252,19 @@ async function init() {
   if ("serviceWorker" in navigator && !native("PhotoExport")) await navigator.serviceWorker.register("sw.js");
 }
 document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
-$("choose").onclick = $("replacePhoto").onclick = () => $("photoFile").click();
+$("choose").onclick = () => $("photoFile").click();
+$("toStart").onclick = () => {
+  setEditing(false);
+  tab("filter");
+};
+$("resumeEdit").onclick = () => {
+  setEditing(true);
+  tab("filter");
+  updateFrame();
+};
+$("backToEdit").onclick = () => tab("filter");
+$("openComposer").onclick = () => launchComposer("watermark");
+$("openCollage").onclick = () => launchComposer("collage");
 $("photoFile").onchange = task(async (e) => {
   const file = e.target.files[0];
   e.target.value = "";

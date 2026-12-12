@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#0b0d0c" />
-    <title>PicTune Pocket · 尼康滤镜</title>
+    <title>PicTune Pocket · 修图与拼图</title>
     <link rel="icon" href="icon.svg" />
     <link rel="manifest" href="manifest.json" />
     <link rel="stylesheet" href="mobile.css" />
@@ -19,20 +19,36 @@
   </head>
   <body>
     <header>
-      <span class="wordmark"><i aria-hidden="true">◉</i> PicTune <em>Pocket</em></span
-      ><div class="section-buttons"><span id="mode">离线暗房</span><button id="openComposer" type="button" aria-label="照片排版">排版</button><button data-tab="library" type="button">云创库</button></div>
+      <button id="toStart" type="button" hidden>‹ 修图首页</button>
+      <span class="wordmark"><img src="icon.svg" width="29" height="29" alt="" /> PicTune <em>Pocket</em></span>
+      <span id="mode">离线暗房</span>
     </header>
     <main>
       <section id="filter">
-        <div class="section-head">
-          <h1>滤镜</h1>
-          <button id="replacePhoto" type="button" hidden>换照片 ↗</button>
+        <h1 id="editTitle">修图</h1>
+        <div id="editActions" role="group" aria-label="修图功能">
+          <button id="choose" type="button" aria-label="选照片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span><strong>选照片</strong><small>相册或读卡器</small></span>
+          </button>
+          <button id="openCollage" type="button" aria-label="拼图">
+            <span class="prints" aria-hidden="true">
+              <img src="samples/street.jpg" alt="" /><img src="samples/landscape.jpg" alt="" />
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M13 3v18m0-11h8"/></svg>
+            <span><strong>拼图</strong><small>多图拼接 · 九宫格</small></span>
+          </button>
+          <button id="openComposer" type="button" aria-label="排版">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M7.5 6h9v7h-9zM7.5 17h6"/></svg>
+            <span><strong>排版</strong><small>机身 · 水印 · 胶卷</small></span>
+          </button>
+          <button data-tab="library" type="button" aria-label="云创库">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+            <span><strong>云创库</strong><small>浏览与导入滤镜</small></span>
+          </button>
         </div>
         <div id="welcome">
-          <button id="choose" class="hero" type="button">
-            <span class="focus tl"></span><span class="focus br"></span><span class="pick-icon">＋</span
-            ><strong>选照片 / 读卡器导入</strong><small>从相册打开照片</small>
-          </button>
+          <button id="resumeEdit" type="button" hidden>继续修图 <span></span> ›</button>
           <h2>用样片试试</h2>
           <div id="samples">
             <button data-sample="landscape" type="button"><img src="samples/landscape.jpg" alt="" />风光</button
@@ -98,6 +114,7 @@
       </section>
       <section id="library" hidden>
         <div class="section-head">
+          <button id="backToEdit" type="button" aria-label="返回修图">‹ 修图</button>
           <h1>云创库</h1>
           <small id="count"></small>
         </div>
@@ -148,7 +165,7 @@
           </form>
           <p id="ptpStatus" role="status">未连接</p>
           <div id="ptpConnected" hidden>
-            <label class="wifi-toggle"><input id="ptpAuto" type="checkbox" /> ⚡ 边拍边传（拍完自动进滤镜页）</label>
+            <label class="wifi-toggle"><input id="ptpAuto" type="checkbox" /> ⚡ 边拍边传（拍完自动进入修图）</label>
             <div class="wifi-actions">
               <button id="ptpRefresh" type="button">刷新照片</button><button id="ptpDisconnect" type="button">断开</button>
             </div>
@@ -187,7 +204,7 @@
       <section id="out" hidden>
         <div class="section-head"><h1>导出</h1></div>
         <button id="saveOriginal" class="primary wide" type="button" disabled>保存原图 JPG</button>
-        <p id="originalHint" class="compat-note">在滤镜页选一张照片。</p>
+        <p id="originalHint" class="compat-note">在「修图」里选一张照片。</p>
         <details class="exif-info">
           <summary>快门数 / EXIF 信息</summary>
           <dl id="exifDetails"></dl>
@@ -308,10 +325,11 @@
     <input type="file" id="recipeFiles" accept=".np3,.ncp,.cube,.zip" multiple hidden />
     <nav aria-label="底部导航">
       <button data-tab="filter" type="button" aria-current="page">
-        <svg viewBox="0 0 24 24">
-          <circle cx="9" cy="10" r="6" />
-          <circle cx="15" cy="14" r="6" /></svg
-        >滤镜
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/>
+          <circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+        </svg>
+        修图
       </button>
       <button data-tab="sync" type="button">
         <svg viewBox="0 0 24 24">

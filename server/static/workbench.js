@@ -64,6 +64,10 @@ async function download(blob, name) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+function placePhotoActions() {
+  const area = activeTab === "library" ? "libraryEntry" : $("editor").hidden ? "welcomeEntry" : "studioEntry";
+  $(area).append($("photoActions"));
+}
 function showTab(tab) {
   activeTab = tab;
   document.body.dataset.tab = tab;
@@ -76,6 +80,7 @@ function showTab(tab) {
   $("syncPanel").hidden = tab !== "sync";
   $("welcome").hidden = tab !== "library" && !(tab === "studio" && !state);
   $("editor").hidden = tab !== "studio" || !state;
+  placePhotoActions();
   window.scrollTo(0, 0);
 }
 async function hostFetch(path, options) {
@@ -408,13 +413,15 @@ async function localDetail(x, y) {
   $("detailAfter").src = c.toDataURL();
   $("loupe").querySelector("p").textContent = "点击照片选择细节位置 · 原图像素 1:1";
 }
-$("openComposer").onclick = () => safeRun(async () => {
+const launchComposer = (mode) => safeRun(async () => {
   const { openComposer } = await import("./composer/editor.js");
   const meta = async () => {
     if (state.local) return ExifFrame.read((await Offline.records("originals", localPhoto.photo.id)).file);
     return activeAsset ? json(api + "/library/assets/" + activeAsset + "/exif") : {};
   };
   await openComposer({
+    mode,
+    samples: ["landscape","portrait","commercial"].map(name=>"./previews/"+name+".jpg"),
     save: download,
     demo: "./previews/landscape.jpg",
     current: state && {
@@ -424,6 +431,8 @@ $("openComposer").onclick = () => safeRun(async () => {
     },
   });
 });
+$("openComposer").onclick = () => launchComposer("watermark");
+$("openCollage").onclick = () => launchComposer("collage");
 async function localJpg(forComposer = false) {
   const p = localPhoto,
     r = state.recipe,

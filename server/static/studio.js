@@ -635,10 +635,12 @@ $("switch").onclick = () => {
   $("welcome").hidden = false;
   $("editor").hidden = true;
   $("backToPhoto").hidden = false;
+  placePhotoActions();
 };
 $("backToPhoto").onclick = () => {
   $("welcome").hidden = true;
   $("editor").hidden = false;
+  placePhotoActions();
 };
 document
   .querySelectorAll("[data-demo]")

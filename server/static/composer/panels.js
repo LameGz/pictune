@@ -1,5 +1,5 @@
 import { templates, metadata, cameraName } from "./render.js";
-import { bindings, editions, mounts, studios, preset } from "./looks.js";
+import { editions, mounts, studios, preset } from "./looks.js";
 import { catalog, installed, thumbnail } from "./media.js";
 
 export const esc = (text) =>
@@ -43,17 +43,6 @@ const brands = {
 
 export const defaults = () => ({
   mode: "watermark",
-  spread: {
-    mode: "regular",
-    frame: "clean",
-    pages: "9",
-    style: "half",
-    aspect: "1:1",
-    cut: 50,
-    bg: "#faf8f3",
-    gap: 0,
-    radius: 0,
-  },
   body: {
     id: "nikon-z30",
     scale: 50,
@@ -442,50 +431,12 @@ function markPanel(s, item) {
   );
 }
 
-function collage(s, item) {
-  const a = s.spread,
-    f = field("spread", a);
-  const tabs = f.tabs("mode", { regular: "拼图与切图", swipe: "跨页拼贴" });
-  if (a.mode !== "swipe") return tabs + mosaic(s);
-  return (
-    tabs +
-    row(
-      '<strong id="spreadCount"></strong>' +
-        btn("swapSpread", "互换位置") +
-        btn("swipe", "连滑预览 ›", 'class="accent"'),
-    ) +
-    samples("spread.frame", bindings, a.frame || "clean") +
-    '<div class="row spreadSize">' +
-    f.select(
-      "pages",
-      "导出页数",
-      Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 2, i + 2 + " 页"])),
-    ) +
-    f.select("aspect", "单页比例", { "1:1": "1:1", "4:5": "4:5", "3:4": "3:4", "16:9": "16:9" }) +
-    "</div>" +
-    f.tabs("style", { half: "左右各半", double: "双排错落", wide: "横向长卷" }) +
-    (a.style === "half" ? f.slide("cut", "左页占比", 25, 75) : "") +
-    (item
-      ? field("photo", { zoom: Math.round((item.focus || 1) * 100) }).slide("zoom", "照片缩放", 100, 300, 5)
-      : "") +
-    note("点按选图，拖动调整取景，双击复位。总览按发布顺序换行。") +
-    '<p class="note" id="spreadLive" hidden>跨页拼贴使用实况封面，导出静态 JPG。</p>' +
-    section(
-      "拼贴样式",
-      f.slide("gap", "照片间距", 0, 8, 0.5) +
-        f.slide("radius", "圆角", 0, 28, 0.5) +
-        f.color("bg", "底色") +
-        row(btn("resetCrop", "复位构图") + btn("resetSpread", "恢复默认")),
-    )
-  );
-}
-
 function mosaic(s) {
   const g = s.grid,
     f = field("grid", g),
     [, max, , nx] = templates[g.template];
   const pair = g.template.startsWith("pair"),
-    long = max === Infinity;
+    long = g.template === "horizontal" || g.template === "vertical";
   const edition = editions[g.template];
   const collection = (name, filter) =>
     "<h4>" +
@@ -510,7 +461,9 @@ function mosaic(s) {
         ? "从一张原图分块输出，预览切线与编号不会出现在成片中。"
         : long
           ? "按原比例拼接全部照片。可双指或滚轮缩放。"
-          : "从选中照片开始，最多取 " + max + " 张。拖动单格取景，双击复位。",
+          : g.template === "gridAll"
+            ? "自动排列全部照片，拖动单格调整取景。"
+            : "从选中照片开始，最多取 " + max + " 张。拖动单格取景，双击复位。",
     ) +
     section(
       "画布",
@@ -531,11 +484,7 @@ function mosaic(s) {
 }
 
 export function inspector(s, item) {
-  return s.mode === "camera"
-    ? cameraPanel(s, item)
-    : s.mode === "watermark"
-      ? markPanel(s, item)
-      : collage(s, item);
+  return s.mode === "camera" ? cameraPanel(s, item) : s.mode === "watermark" ? markPanel(s, item) : mosaic(s);
 }
 
 export function preferences(s) {
@@ -568,7 +517,7 @@ export function preferences(s) {
 
 export function output(s, count, motion) {
   const f = field("out", s.out),
-    cols = s.mode === "collage" && (s.spread.mode === "swipe" || templates[s.grid.template][3]);
+    cols = s.mode === "collage" && templates[s.grid.template][3];
   return (
     (count > 1 && s.mode !== "collage"
       ? f.tabs("scope", { current: "当前照片", all: "全部 " + count + " 张" })

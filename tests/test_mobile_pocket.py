@@ -1,32 +1,37 @@
 """Exercise the actual Pocket UI, bundled camera files and exported image data."""
 import base64
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
-from pathlib import Path
-import sys
 import socket
+import sys
 import time
-from threading import Thread
 import zipfile
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
 
-from fastapi.testclient import TestClient
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-from playwright.sync_api import sync_playwright
 import pytest
 import uvicorn
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw, ImageFont
+from playwright.sync_api import sync_playwright
 
 from retouch_pipeline import darkroom
 from retouch_pipeline.color import CubeLUT
-from retouch_pipeline.nikon_np3 import _encode, bundled_gr_recipes, parse_nikon_pc, np3_to_recipe_patch
+from retouch_pipeline.library import PhotoLibrary
+from retouch_pipeline.nikon_np3 import (
+    _encode,
+    bundled_gr_recipes,
+    np3_to_recipe_patch,
+    parse_nikon_pc,
+)
 from retouch_pipeline.presets import film_table
 from retouch_pipeline.recipe import RecipeV2
 from scripts.build_mobile_app import build
 from server.app import app
 from server.sync_cloud import Backend, backend
-from retouch_pipeline.library import PhotoLibrary
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "retouch_pipeline/assets/nikon_cloud_pack"
@@ -93,9 +98,11 @@ def pocket(tmp_path_factory):
         worker = Thread(target=httpd.serve_forever,daemon=True)
         worker.start()
         try:
-            with sync_playwright() as pw:
-                with pw.chromium.launch(channel="msedge" if sys.platform=="win32" else None) as browser:
-                    yield browser, f"http://127.0.0.1:{httpd.server_port}/pocket/"
+            with (
+                sync_playwright() as pw,
+                pw.chromium.launch(channel="msedge" if sys.platform == "win32" else None) as browser,
+            ):
+                yield browser, f"http://127.0.0.1:{httpd.server_port}/pocket/"
         finally:
             httpd.shutdown()
             worker.join()
@@ -151,7 +158,10 @@ def test_pocket_routes_and_count():
 def test_pocket_offline_edit_and_export(page):
     nav = page.locator("nav button")
     assert nav.count() == 3
-    for name in ("同步","云创库","导出","滤镜"):
+    assert nav.all_inner_texts() == ["修图", "同步", "导出"]
+    assert page.locator("header #openComposer, header [data-tab=library]").count() == 0
+    assert page.locator("#editActions strong").all_inner_texts() == ["选照片", "拼图", "排版", "云创库"]
+    for name in ("同步","修图","云创库","导出","修图"):
         page.get_by_role("button",name=name,exact=True).click()
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     source_photo = ROOT / "server/static/mobile/samples/street.jpg"

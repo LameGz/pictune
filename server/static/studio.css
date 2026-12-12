@@ -714,6 +714,15 @@ body[data-local-editor="true"] [data-host-editor] { display:none !important; }
 header .history { margin-left:auto; }
 .page-heading,.actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .page-heading { justify-content:space-between; margin-bottom:16px; }
+#libraryEntry { margin-bottom:22px; }
+#photoActions button { min-width:70px; padding:10px 16px; }
+#welcomeEntry { justify-content:center; }
+#studioEntry { flex-shrink:0; }
+@media (max-width:767px) {
+  .editor-head { flex-wrap:wrap; }
+  #libraryEntry,#studioEntry,#photoActions { gap:6px; }
+  #photoActions button { min-width:56px; padding:8px 12px; }
+}
 #libraryPanel,#nikonPanel,#syncPanel { max-width:1320px; }
 #libraryPanel section,#syncPanel section { padding:18px 0; border-top:1px solid var(--line); }
 #libraryPanel section h2,#syncPanel section h2 { margin-bottom:8px; }

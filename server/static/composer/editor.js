@@ -1,6 +1,5 @@
 import { layout, paint, templates, templateStyle, clamp, pad } from "./render.js";
-import { inSpread, spreadHit } from "./spread.js";
-import { bindings, localDelta, localPoint, preset } from "./looks.js";
+import { localDelta, localPoint, preset } from "./looks.js";
 import { defaults, esc, btn, inspector, preferences, output, cameraList } from "./panels.js";
 import {
   blank,
@@ -31,7 +30,7 @@ root.innerHTML =
   '<dialog id="desk" aria-label="照片排版">' +
   '<div id="tools">' +
   btn("close", "‹ 返回") +
-  "<strong>PicTune <i>排版</i></strong>" +
+  '<strong>PicTune <i id="deskTitle">排版</i></strong>' +
   '<div id="modes" class="tabs">' +
   ["机身", "水印", "拼图"]
     .map((name, i) => btn("mode", name, 'value="' + ["camera", "watermark", "collage"][i] + '"'))
@@ -50,7 +49,7 @@ root.innerHTML =
   btn("undo", "撤销") +
   "</div></aside>" +
   '<div id="stage"><canvas id="preview" aria-label="排版预览"></canvas>' +
-  '<div id="empty"><div class="mark">+</div><strong>打开照片，开始排版</strong><p>可一次导入多张照片，也可拖入文件</p>' +
+  '<div id="empty"><div class="mark">+</div><canvas id="example" aria-label="拼图样片预览" hidden></canvas><strong></strong><p></p>' +
   btn("add", "选择照片", 'class="accent"') +
   btn("demo", "试用样片") +
   "</div>" +
@@ -78,7 +77,7 @@ const q = (selector) => root.querySelector(selector);
 const control = (id) => q('[data-do="' + id + '"]');
 const localKey = "pictune.composer.v1";
 const s = defaults();
-s.grid = templateStyle("grid9");
+s.grid = templateStyle("journal");
 s.overrides = {};
 let photos = [],
   pos = 0,
@@ -98,20 +97,19 @@ let saveTimer,
   zoom = 1,
   move = [0, 0],
   currentKey;
-let folder,
-  swapping = false;
+let folder;
+s.gridChosen = false;
 const previews = new Map();
 const item = () => photos[pos];
 const isGrid = () => s.mode === "collage";
 const selected = (style = s, source = photos) => {
   if (!source.length) return [];
   if (style.mode !== "collage") return [source[pos]];
-  if (inSpread(style)) return source.slice();
   const [, max] = templates[style.grid.template],
     start = source.length > max ? pos : 0;
   return source.slice(start, start + max);
 };
-const isLive = () => isGrid() && !inSpread(s) && selected().some((p) => p.motion);
+const isLive = () => isGrid() && selected().some((p) => p.motion);
 const safe =
   (fn) =>
   async (...args) => {
@@ -168,7 +166,11 @@ async function restore() {
     if (draft) {
       photos = draft.photos;
       pos = draft.pos;
-      Object.assign(s, draft.state, { prefs: s.prefs, out: s.out });
+      // Restore supported settings only. Older drafts can contain retired layouts.
+      for (const key of Object.keys(s)) {
+        if (key !== "prefs" && key !== "out" && key in draft.state) s[key] = draft.state[key];
+      }
+      s.gridChosen = draft.state.gridChosen ?? (photos.length <= 9 || s.grid.template !== "grid9");
       bgFile = draft.bgFile;
     }
   }
@@ -324,17 +326,16 @@ async function render() {
     $("status").textContent = "请下载或导入机身素材";
     return;
   }
-  const w = Math.min(1500, Math.max(inSpread(s) ? 1200 : 720, $("stage").clientWidth * 1.6));
+  const w = Math.min(1500, Math.max(720, $("stage").clientWidth * 1.6));
   let p = layout(Math.round(w), items, s);
   if (p.h > 2900) p = layout(Math.max(32, Math.floor((w * 2900) / p.h)), items, s);
   const art = await assets(photos.indexOf(items[0]));
-  if (inSpread(s)) art.active = pos;
   const images = [];
   for (let i = 0; i < items.length; i++) {
     if (version !== ticket || job) return;
     const photo = items[i];
     let image = previews.get(photo);
-    const edge = Math.min(1800, Math.ceil(Math.max(p.cells[i].w, p.cells[i].h) * (p.views ? 2 : 1.4)));
+    const edge = Math.min(1800, Math.ceil(Math.max(p.cells[i].w, p.cells[i].h) * 1.4));
     if (!image || Math.max(image.width, image.height) < Math.min(edge, Math.max(photo.width, photo.height))) {
       const decoded = await bitmap(photo, edge);
       if (version !== ticket || job) {
@@ -360,11 +361,9 @@ async function render() {
   canvas.hidden = false;
   canvas.dataset.mode = s.mode;
   canvas.dataset.version = version;
-  $("status").textContent = p.views
-    ? "跨页拼贴 · " + s.spread.pages + " 页"
-    : isGrid()
-      ? templates[s.grid.template][0] + " · " + items.length + " 张"
-      : item().name;
+  $("status").textContent = isGrid()
+    ? templates[s.grid.template][0] + " · " + items.length + " 张"
+    : item().name;
 }
 
 function resetView() {
@@ -412,10 +411,7 @@ function syncStrip() {
   q('#strip [aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function applyLook(style, path, id) {
-  if (path === "spread.frame") {
-    const { bg, gap, radius } = bindings[id];
-    style.spread = { ...style.spread, frame: id, bg, gap, radius };
-  } else if (path === "mark.mount" || path === "body.studio") {
+  if (path === "mark.mount" || path === "body.studio") {
     const group = path.split(".")[0];
     style[group] = { ...style[group], ...preset(group, id) };
   } else {
@@ -431,9 +427,12 @@ async function sampleCards() {
   if (!cards.length) return;
   const thumbs = [...root.querySelectorAll("#strip img")];
   if (!thumbs.length) {
-    const demo = new Image();
-    demo.src = options.demo || "./samples/street.jpg";
-    thumbs.push(demo);
+    const samples = isGrid() && options.samples ? options.samples : [options.demo || "./samples/street.jpg"];
+    for (const src of samples) {
+      const demo = new Image();
+      demo.src = src;
+      thumbs.push(demo);
+    }
   }
   const art = {};
   if (s.mode === "camera") {
@@ -446,8 +445,8 @@ async function sampleCards() {
   if (!cards[0].isConnected) return;
   const source = photos.length
     ? photos
-    : Array.from({ length: inSpread(s) ? 16 : 9 }, () => ({
-        aspect: thumbs[0].naturalWidth / thumbs[0].naturalHeight,
+    : thumbs.map((img) => ({
+        aspect: img.naturalWidth / img.naturalHeight,
         meta: {},
         edits: {},
       }));
@@ -457,23 +456,23 @@ async function sampleCards() {
     applyLook(style, btn.dataset.bind, btn.value);
     const items = selected(style, source);
     const images = items.map((photo) => thumbs[source.indexOf(photo) % thumbs.length]);
-    const tile = inSpread(style) ? 0 : null;
-    let plan = layout(192, items, style, tile);
-    if (plan.h > 480) plan = layout(Math.max(1, Math.floor((192 * 480) / plan.h)), items, style, tile);
+    let plan = layout(192, items, style);
+    if (plan.h > 480) plan = layout(Math.max(1, Math.floor((192 * 480) / plan.h)), items, style);
     if (plan.h < 1 || plan.h > 1500) continue;
     paint(card, plan, items, images, style, art, !!plan.nx);
+    if (!photos.length && isGrid() && btn.value === s.grid.template) {
+      const preview = layout(480, items, s);
+      paint($("example"), preview, items, images, s, art, !!preview.nx);
+    }
   }
 }
 
 function refresh(reset = false) {
-  swapping = false;
-  if (isGrid() && photos.length && !s.spread.chosen) {
-    s.spread.mode = photos.length > 9 ? "swipe" : "regular";
-    const key =
-      photos.length <= 5 ? "journal" : photos.length === 6 ? "gallery" : photos.length < 9 ? "proof" : "grid9";
+  if (isGrid() && photos.length && !s.gridChosen) {
+    const n = photos.length;
+    const key = n <= 5 ? "journal" : n === 6 ? "gallery" : n < 9 ? "proof" : n === 9 ? "grid9" : "gridAll";
     if (s.grid.template !== key) applyLook(s, "grid.template", key);
   }
-  if (inSpread(s)) for (const photo of photos) photo.spreadPan ??= [0.5, 0.5];
   if (!s.prefs.sync && item() && item() !== activeStylePhoto) {
     if (item().style) {
       const signature = s.mark.signature;
@@ -491,7 +490,16 @@ function refresh(reset = false) {
   canvas.classList.remove("pick");
   desk.dataset.theme = s.prefs.theme;
   root.querySelectorAll("#modes button").forEach((b) => b.setAttribute("aria-pressed", b.value === s.mode));
+  $("deskTitle").textContent = isGrid() ? "拼图" : "排版";
   $("empty").hidden = !!photos.length;
+  desk.classList.toggle("empty", !photos.length && !undo);
+  if (!photos.length) {
+    $("example").hidden = !isGrid();
+    q("#empty .mark").hidden = isGrid();
+    q("#empty strong").textContent = isGrid() ? "选择照片，开始拼图" : "打开照片，开始排版";
+    q("#empty p").textContent = isGrid() ? "样片预览 · 点下方模板切换版式" : "可一次导入多张照片，也可拖入文件";
+    q('#empty [data-do="add"]').textContent = isGrid() ? "选择多张照片" : "选择照片";
+  }
   $("stageTools").hidden = !photos.length;
   control("save").disabled = !photos.length;
   control("play").hidden = !isLive();
@@ -503,14 +511,6 @@ function refresh(reset = false) {
   syncStrip();
   $("controls").innerHTML = inspector(s, item());
   sampleCards().catch((e) => console.warn("无法预览模板", e));
-  if (inSpread(s)) {
-    $("spreadCount").textContent = photos.length + " 张照片 → " + s.spread.pages + " 页";
-    control("swipe").disabled = !photos.length;
-    control("swapSpread").disabled = photos.length < 2;
-    if (item())
-      q('[data-bind="photo.zoom"]').closest("label").querySelector("span").textContent = pad(pos + 1) + " 缩放";
-    if (photos.some((p) => p.motion)) $("spreadLive").hidden = false;
-  }
   schedule();
   remember();
 }
@@ -530,7 +530,6 @@ function reorderFields(index, delta) {
 }
 function choose(index) {
   if (!photos[index]) return;
-  if (swapping && inSpread(s)) [photos[pos], photos[index]] = [photos[index], photos[pos]];
   pos = index;
   refresh();
 }
@@ -545,15 +544,8 @@ function erase() {
 
 function change(path, value, rebuild = true) {
   const [group, k] = path.split(".");
-  if (path === "photo.zoom") {
-    if (item()) item().focus = value / 100;
-    schedule();
-    remember();
-    return;
-  }
-  if (group === "spread" || group === "grid") s.spread.chosen = true;
-  if (group === "spread" && rebuild) resetView();
-  if (["grid.template", "spread.frame", "mark.mount", "body.studio"].includes(path)) {
+  if (group === "grid") s.gridChosen = true;
+  if (["grid.template", "mark.mount", "body.studio"].includes(path)) {
     applyLook(s, path, value);
     resetView();
   } else {
@@ -586,86 +578,10 @@ function modal(title, body) {
   $("panelBody").innerHTML = body;
   panel.showModal();
 }
-async function swipe() {
-  if (!inSpread(s) || !photos.length) return;
-  if (photos.some((photo) => !previews.has(photo))) await render();
-  const images = photos.map((p) => previews.get(p));
-  if (images.some((v) => !v)) return notify("照片正在载入，请稍候");
-  const pages = +s.spread.pages;
-  const first = layout(720, photos, s, 0);
-  modal(
-    "连滑预览",
-    '<div id="reader" aria-label="跨页拼贴" tabindex="0"></div>' +
-      '<div class="row" id="readerNav">' +
-      btn("pagePrev", "‹ 上一页") +
-      '<strong aria-live="polite"></strong>' +
-      btn("pageNext", "下一页 ›") +
-      "</div>" +
-      "<small>左右滑动检查接缝。发布时请按 01 到 " +
-      pad(pages) +
-      " 的顺序选图。</small>",
-  );
-  panel.classList.add("reading");
-  panel.style.setProperty("--paper", first.w / first.h);
-  const reader = $("reader"),
-    prev = control("pagePrev"),
-    next = control("pageNext");
-  const refreshPage = () => {
-    const index = clamp(Math.round(reader.scrollLeft / reader.clientWidth) || 0, 0, pages - 1);
-    q("#readerNav strong").textContent = pad(index + 1) + " / " + pad(pages);
-    prev.disabled = index === 0;
-    next.disabled = index === pages - 1;
-    return index;
-  };
-  const turn = (delta) =>
-    reader.scrollTo({ left: (refreshPage() + delta) * reader.clientWidth, behavior: "smooth" });
-  actions.pagePrev = () => turn(-1);
-  actions.pageNext = () => turn(1);
-  for (let i = 0; i < pages; i++) {
-    const page = blank();
-    page.setAttribute("aria-label", "第 " + (i + 1) + " 页");
-    paint(page, layout(first.w, photos, s, i), photos, images, s, {});
-    reader.append(page);
-  }
-  reader.onscroll = refreshPage;
-  reader.onpointerdown = (e) => {
-    if (e.pointerType !== "mouse" || e.button !== 0) return;
-    const start = reader.scrollLeft,
-      x = e.clientX;
-    reader.setPointerCapture(e.pointerId);
-    reader.style.scrollSnapType = "none";
-    reader.onpointermove = (m) => {
-      reader.scrollLeft = start + x - m.clientX;
-    };
-    reader.onlostpointercapture = () => {
-      reader.onpointermove = null;
-      reader.style.scrollSnapType = "";
-      turn(0);
-    };
-  };
-  reader.focus();
-  refreshPage();
-}
-panel.addEventListener("keydown", (e) => {
-  if (!$("reader") || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-  e.preventDefault();
-  if (e.key === "ArrowLeft") actions.pagePrev();
-  else actions.pageNext();
-});
-panel.addEventListener("close", () => {
-  if (panel.open || !$("reader")) return;
-  panel.classList.remove("reading");
-  for (const c of root.querySelectorAll("#reader canvas")) c.width = 1;
-  $("panelBody").replaceChildren();
-  delete actions.pagePrev;
-  delete actions.pageNext;
-});
-
 function outputs() {
   if (isGrid()) {
     const [, , , cols, rows] = templates[s.grid.template];
     const items = selected();
-    if (inSpread(s)) return Array.from({ length: +s.spread.pages }, (_, tile) => ({ items, tile }));
     return cols ? Array.from({ length: cols * rows }, (_, tile) => ({ items, tile })) : [{ items }];
   }
   return (s.out.scope === "all" ? photos : [item()]).map((photo) => ({ items: [photo] }));
@@ -783,7 +699,7 @@ async function saveOne({ items, tile }, order, signal) {
     .replace(/\.[^.]*$/, "")
     .replace(/[^\w\u4e00-\u9fff.-]/g, "_")
     .slice(0, 60);
-  const suffix = inSpread(s) ? "swipe" : isGrid() ? s.grid.template : s.mode;
+  const suffix = isGrid() ? s.grid.template : s.mode;
   const filename = (animated ? "MVIMG_" : "") + name + "-PicTune-" + suffix + "-" + pad(order + 1) + ".jpg";
   if (plan.w * plan.h > 64000000 || plan.h > 32760) throw Error("画布过大，请减小导出宽度或分组拼接");
   try {
@@ -792,17 +708,12 @@ async function saveOne({ items, tile }, order, signal) {
       signal.throwIfAborted();
       const photo = items[i];
       const r = plan.cells[i],
-        scale =
-          Math.max((r.w * (plan.nx || 1)) / photo.width, (r.h * (plan.ny || 1)) / photo.height) *
-          (r.focus || 1);
+        scale = Math.max((r.w * (plan.nx || 1)) / photo.width, (r.h * (plan.ny || 1)) / photo.height);
       return bitmap(photo, Math.ceil(scale * Math.max(photo.width, photo.height)));
     };
-    if (plan.views) await paint(out, plan, items, decode, style, art);
-    else {
-      for (let i = 0; i < items.length; i++) images.push(await decode(i));
-      signal.throwIfAborted();
-      paint(out, plan, items, images, style, art);
-    }
+    for (let i = 0; i < items.length; i++) images.push(await decode(i));
+    signal.throwIfAborted();
+    paint(out, plan, items, images, style, art);
     signal.throwIfAborted();
     let jpg = await encode(out, "image/jpeg", s.out.quality / 100);
     out.width = out.height = 1;
@@ -879,7 +790,6 @@ function close() {
 }
 const actions = {
   close,
-  swipe,
   play,
   remove: erase,
   export: save,
@@ -918,9 +828,14 @@ const actions = {
     refresh(true);
   },
   demo: async () => {
-    const file = options.demo || "./samples/street.jpg";
-    const blob = await (await fetch(file)).blob();
-    await importFiles([new File([blob], "PicTune.jpg", { type: blob.type })]);
+    const sources = isGrid() && options.samples ? options.samples : [options.demo || "./samples/street.jpg"];
+    const files = await Promise.all(
+      sources.map(async (url, i) => {
+        const blob = await (await fetch(url)).blob();
+        return new File([blob], "PicTune-" + pad(i + 1) + ".jpg", { type: blob.type });
+      }),
+    );
+    await importFiles(files);
   },
   camera: (b) => {
     const id = b.dataset.id;
@@ -947,25 +862,9 @@ const actions = {
     s.grid = templateStyle(s.grid.template);
     refresh();
   },
-  resetSpread: () => {
-    s.spread = { ...defaults().spread, mode: "swipe", chosen: true };
-    actions.resetCrop();
-  },
-  swapSpread: (button) => {
-    swapping = !swapping;
-    button.textContent = swapping ? "取消互换" : "互换位置";
-    button.classList.toggle("accent", swapping);
-    $("spreadCount").textContent = swapping
-      ? "点选另一张照片"
-      : photos.length + " 张照片 → " + s.spread.pages + " 页";
-  },
   resetCrop: () => {
-    for (const p of photos) {
-      p[inSpread(s) ? "spreadPan" : isGrid() ? "pan" : "filmPan"] = [0.5, 0.5];
-      if (inSpread(s)) p.focus = 1;
-    }
+    for (const p of photos) p[isGrid() ? "pan" : "filmPan"] = [0.5, 0.5];
     resetView();
-    if (inSpread(s)) return refresh();
     schedule();
     remember();
   },
@@ -1152,12 +1051,10 @@ function cellAt(e) {
   const b = canvas.getBoundingClientRect(),
     x = ((e.clientX - b.left) * canvas.width) / b.width,
     y = ((e.clientY - b.top) * canvas.height) / b.height;
-  const index = lastPlan.views
-    ? spreadHit(lastPlan, x, y)
-    : lastPlan.cells.findIndex((r) => {
-        const [px, py] = localPoint(x, y, r);
-        return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
-      });
+  const index = lastPlan.cells.findIndex((r) => {
+    const [px, py] = localPoint(x, y, r);
+    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+  });
   return { x, y, r: lastPlan.cells[index], photo: lastItems[index] };
 }
 function distance() {
@@ -1179,18 +1076,8 @@ canvas.onpointerdown = (e) => {
     drag = null;
     return;
   }
-  if (lastPlan?.views && photo && swapping) {
-    choose(photos.indexOf(photo));
-    tap = drag = null;
-    return;
-  }
-  if (lastPlan?.views && photo && photo !== item() && zoom === 1) choose(photos.indexOf(photo));
   if (tap && performance.now() - tap.t < 320 && Math.hypot(x - tap.x, y - tap.y) < 35) {
     if (r?.crop) photo[r.crop] = [0.5, 0.5];
-    if (lastPlan?.views && photo) {
-      photo.focus = 1;
-      refresh();
-    }
     resetView();
     schedule();
     remember();
@@ -1214,8 +1101,8 @@ canvas.onpointermove = (e) => {
   } else if (pan) {
     const [sx, sy] = localDelta(dx, dy, r);
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const ax = Math.max(r.w, r.h * photo.aspect) * (r.focus || 1) - r.w,
-      ay = Math.max(r.h, r.w / photo.aspect) * (r.focus || 1) - r.h;
+    const ax = Math.max(r.w, r.h * photo.aspect) - r.w,
+      ay = Math.max(r.h, r.w / photo.aspect) - r.h;
     photo[r.crop] = [
       ax > 1 ? clamp(pan[0] - (sx * scale) / ax) : pan[0],
       ay > 1 ? clamp(pan[1] - (sy * scale) / ay) : pan[1],
@@ -1241,13 +1128,19 @@ export async function openComposer(config) {
       await safe(restore)();
       loaded = true;
     }
+    s.mode = config.mode || "watermark";
+    desk.classList.toggle("pocket", !!config.pocket);
     previousOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
     desk.showModal();
     await safe(() => run("读取排版素材", restorePack))();
     if (!installed() && s.mark.font !== "system") s.mark.font = "system";
     const current = config.current;
-    if (current && current.key !== currentKey) {
+    const existing =
+      current && current.key === currentKey ? photos.findIndex((photo) => photo.key === current.key) : -1;
+    if (current && existing >= 0) {
+      if (!isGrid()) pos = existing;
+    } else if (current) {
       await safe(() =>
         run("读取当前成片", async (signal) => {
           const blob = await current.read();

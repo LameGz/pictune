@@ -9,6 +9,10 @@ dialog { padding:0; border:0; color:var(--fg); background:var(--bg); font:14px/1
   display:grid; grid-template-columns:clamp(184px,17vw,246px) minmax(0,1fr) clamp(318px,26vw,386px);
   grid-template-rows:66px minmax(0,1fr); grid-template-areas:"tools tools tools" "library stage settings";
 }
+#desk.pocket {
+  --bg:#141816; --base:#0b0d0c; --fg:#f2f1ea; --dim:#a6afa9; --line:#29302c; --soft:#212824;
+  --accent:#d8ecc4; --ink:#142016;
+}
 #desk[data-theme=light] {
   --bg:#fbfaf6; --base:#ebe9e5; --fg:#24221f; --dim:#615e59; --line:#dedbd4; --soft:#f3f1ec;
   --accent:#875128; --ink:#fff; --hot:#a34313; color-scheme:light;
@@ -64,6 +68,7 @@ a { color:var(--accent) }
 canvas.pick { cursor:crosshair }
 canvas:active { cursor:grabbing }
 #empty { text-align:center; color:var(--dim) }
+#example { display:block; object-fit:contain; margin:0 auto 16px; width:min(100%,360px); height:clamp(100px,32svh,350px) }
 #empty .mark { color:var(--accent); border:1px dashed var(--dim); margin:0 auto 22px; width:90px; height:68px; font:28px/66px monospace; border-radius:5px; transform:rotate(-6deg) }
 #empty strong { display:block; color:var(--fg); font-size:20px }
 #empty p { margin:6px 0 18px; font-size:13px }
@@ -106,21 +111,6 @@ h4:after { content:""; height:1px; flex:1; background:var(--line) }
 .install { padding:8px 12px; margin:8px 0; background:var(--soft); border-radius:9px }
 #panel { width:400px; max-width:94vw; max-height:88dvh; padding:14px 20px 18px; border-radius:18px; border:1px solid var(--line) }
 #panel h3 { font-size:18px; margin:0 }
-#panel.reading { width:min(640px,94vw,calc(44px + (88dvh - 188px)*var(--paper))); min-width:min(290px,94vw) }
-#reader { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; overscroll-behavior:contain; scrollbar-width:none; outline:none; margin-top:14px; border-radius:6px }
-#reader canvas { flex:0 0 100%; width:100%; min-width:0; height:auto; touch-action:pan-x; scroll-snap-align:start; scroll-snap-stop:always; box-shadow:none }
-#readerNav { margin:14px 0 10px }
-#readerNav strong { color:var(--accent); font:600 14px Consolas,monospace }
-#spreadCount { flex:1; color:var(--accent); font-variant-numeric:tabular-nums; font-size:13px }
-#spreadCount ~ button { padding-inline:8px }
-.spreadSize .field { flex-direction:column; align-items:stretch; gap:5px }
-.spreadSize .field select { padding-block:7px }
-.spreadSize .field span { font-size:12px }
-@media (max-height:460px) and (min-width:540px) {
-  #panel.reading { width:min(600px,94vw); max-height:96dvh; padding:9px 16px }
-  #panel.reading #panelBody { display:grid; grid-template-columns:minmax(0,1fr) 212px; gap:10px; align-content:center }
-  #reader { grid-row:span 2; width:min(100%,calc((96dvh - 85px)*var(--paper))); margin:0 auto }
-}
 #toast,#progress { position:absolute; left:50%; bottom:10%; transform:translateX(-50%); background:var(--fg); color:var(--base);
   padding:11px 18px; border-radius:12px; z-index:5; width:max-content; max-width:90%; box-shadow:0 6px 30px #0004; overflow-wrap:anywhere }
 #toast { pointer-events:none }
@@ -175,4 +165,17 @@ h4:after { content:""; height:1px; flex:1; background:var(--line) }
   #desk { grid-template-columns:100%; grid-template-rows:52px minmax(105px,1fr) 60px minmax(72px,1fr); grid-template-areas:"tools" "stage" "library" "settings" }
   #tools { gap:2px }
   #empty p { display:none }
+}
+@media (max-width:715px) and (min-height:521px) {
+  #desk.empty { grid-template-rows:94px minmax(205px,1fr) 0 minmax(130px,1.12fr) }
+  #desk.empty #library { display:none }
+  #desk.empty #stage { padding:10px 12px }
+  #example { height:clamp(94px,22svh,260px); margin-bottom:12px }
+}
+@media (max-width:360px) and (min-height:521px) {
+  #desk.empty { grid-template-rows:52px minmax(190px,1fr) 0 minmax(120px,1.12fr) }
+  #empty strong { margin-bottom:12px }
+}
+@media (max-height:520px) {
+  #example { display:none }
 }

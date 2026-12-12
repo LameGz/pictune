@@ -16,13 +16,6 @@ export const editions = {
   gallery: { name: "留白展签", max: 6, ratio: "1:1", bg: "#fcfbf8", padding: 7, gap: 2, title: "Still Life" },
 };
 
-export const bindings = {
-  clean: { name: "原片无边", bg: "#faf8f3", gap: 0, radius: 0 },
-  album: { name: "月白画册", bg: "#f6f2e8", gap: 1.8, radius: 0 },
-  negative: { name: "暗房胶卷", bg: "#151517", gap: 1.2, radius: 1 },
-  instant: { name: "手帐相纸", bg: "#c1c9bb", gap: 3.5, radius: 0 },
-};
-
 export const mounts = {
   ivory: { name: "象牙白", bg: "#faf8f0", width: 88, shadow: 0, radius: 0, layout: "split", scale: 90 },
   slate: { name: "午夜蓝", bg: "#19242e", width: 80, shadow: 4, radius: 0, layout: "center", scale: 95 },
@@ -49,25 +42,10 @@ const number = (n) => String(n).padStart(2, "0");
 const box = (x, y, w, h) => ({ x, y, w, h, crop: "pan" });
 const inset = (r, x, y, b = y) => ({ ...r, x: r.x + x, y: r.y + y, w: r.w - x * 2, h: r.h - y - b });
 
-// Leave the untrimmed bounds on the cell so page culling includes the whole
-// print. No part of a border is tied to the edge of an output page.
-export function mounted(r, kind, unit) {
-  if (!kind || kind === "clean") return r;
+function mounted(r, kind, unit) {
   const u = Math.min(unit, r.w * 2.1, r.h * 2.6);
-  const image =
-    kind === "negative"
-      ? inset(r, 0, u * 0.061)
-      : kind === "album"
-        ? inset(r, u * 0.009, u * 0.015, u * 0.065)
-        : inset(r, u * 0.029, u * 0.029, u * 0.093);
-  // Anchor the caption to the next fragment if it would straddle a cut.
-  const spread = r.crop === "spreadPan";
-  const next = Math.floor(image.x / unit + 1) * unit,
-    end = image.x + image.w;
-  const last = Math.floor(end / unit) * unit;
-  const left = spread && next - image.x < 0.116 * u ? next + 0.005 * u : image.x;
-  const right = spread && end > last && end - last < 0.086 * u ? last - 0.005 * u : end;
-  return { ...image, frame: { ...r, kind, u, left, right } };
+  const image = kind === "negative" ? inset(r, 0, u * 0.061) : inset(r, u * 0.029, u * 0.029, u * 0.093);
+  return { ...image, frame: { ...r, kind, u } };
 }
 
 function rows(r, count, cols, gap) {
@@ -179,10 +157,10 @@ export function stationery(c, w, h, unit) {
 }
 
 // Paint labels in the same coordinate space as the corresponding photograph.
-export function printEdge(c, r, i, color, numbers) {
+export function printEdge(c, r, i, numbers) {
   const f = r.frame;
   if (!f) return;
-  const { x, y, w, h, u, kind, left, right } = f,
+  const { x, y, w, h, u, kind } = f,
     id = number(i + 1);
   c.save();
   if (kind === "instant") {
@@ -192,18 +170,7 @@ export function printEdge(c, r, i, color, numbers) {
     rule(c, x, y, w, h, "#fffdf7");
     c.shadowColor = "transparent";
     if (numbers)
-      type(
-        c,
-        id,
-        r.angle ? x + w * 0.5 : left,
-        y + h - u * 0.045,
-        u * 0.035,
-        u * 0.1,
-        "#584e41",
-        r.angle ? "center" : "left",
-        "italic",
-        serif,
-      );
+      type(c, id, x + w * 0.5, y + h - u * 0.045, u * 0.035, u * 0.1, "#584e41", "center", "italic", serif);
     if (r.angle && !(i % 3)) {
       c.translate(x + w * 0.44, y);
       c.rotate(-0.125);
@@ -223,14 +190,9 @@ export function printEdge(c, r, i, color, numbers) {
       }
     }
     if (numbers) {
-      type(c, "▶  " + id, left + u * 0.008, y + u * 0.047, u * 0.022, u * 0.1, "#ef9c42", "left", "bold");
-      type(c, id + "A", right - u * 0.008, y + h - u * 0.046, u * 0.021, u * 0.07, "#ef9c42", "right", "bold");
+      type(c, "▶  " + id, x + u * 0.008, y + u * 0.047, u * 0.022, u * 0.1, "#ef9c42", "left", "bold");
+      type(c, id + "A", x + w - u * 0.008, y + h - u * 0.046, u * 0.021, u * 0.07, "#ef9c42", "right", "bold");
     }
-  } else if (kind === "album") {
-    const cy = y + h - u * 0.034;
-    type(c, "Plate", left, cy, u * 0.036, u * 0.11, color, "left", "italic", serif);
-    rule(c, left + u * 0.12, cy, Math.max(0, right - left - u * 0.21), u * 0.001, color);
-    type(c, id, right, cy, u * 0.024, u * 0.08, color, "right");
   }
   c.restore();
 }

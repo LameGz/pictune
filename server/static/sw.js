@@ -1,7 +1,7 @@
 "use strict";
 importScripts("./sw-assets.js");
 const prefix = "pictune:" + self.registration.scope + ":",
-  cacheName = prefix + "composer-v4" + (self.pictuneExtraFiles.length ? "-gear" : "");
+  cacheName = prefix + "composer-v5" + (self.pictuneExtraFiles.length ? "-gear" : "");
 const core = [
   "./",
   "index.html",
@@ -12,8 +12,6 @@ const core = [
   "composer/editor.js",
   "composer/render.js",
   "composer/looks.js",
-  "composer/spread.js",
-  "composer/Open-SCRL-LICENSE.txt",
   "composer/film.js",
   "composer/media.js",
   "composer/panels.js",

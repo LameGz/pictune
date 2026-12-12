@@ -22,7 +22,6 @@
       </div>
       <span id="photoInfo"></span>
       <nav>
-        <button id="openComposer" type="button">照片排版</button>
         <button id="mobileEntry" type="button" onclick="location.assign(location.pathname.startsWith('/static/') ? '/mobile/' : './mobile/')">📱 切换极简手机版</button>
         <div class="history">
           <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>
@@ -41,7 +40,14 @@
       <button data-tab="nikon">🎞️ 尼康云创</button><button data-tab="sync">🔄 同步与设置</button>
     </nav>
     <main id="libraryPanel">
-      <div class="page-heading"><h1>照片库</h1><button id="libraryChoose" class="primary">📱 选照片 / USB-C 读卡器导入</button></div>
+      <div class="page-heading"><h1>照片库</h1></div>
+      <div id="libraryEntry" class="actions">
+        <button id="libraryChoose" class="primary">选照片 / 读卡器导入</button>
+        <div id="photoActions" class="actions">
+          <button id="openCollage" type="button">拼图</button>
+          <button id="openComposer" type="button">排版</button>
+        </div>
+      </div>
       <section data-host><div class="page-heading"><h2>电脑相册</h2><button id="favFilter" aria-pressed="false">只看收藏</button></div>
         <div id="dates" class="actions"></div><div id="assets" class="tile-grid"></div></section>
       <section><h2>本机最近编辑</h2><div id="recent" class="tile-grid"></div></section>
@@ -55,8 +61,10 @@
           <p>
             从相册或读卡器选图<br /><small>JPG · PNG · WebP<span data-host> · TIFF · 相机 RAW</span></small>
           </p>
-          <button class="primary choose">选择照片 <span aria-hidden="true">↗</span></button>
-          <button id="backToPhoto" hidden>返回当前照片</button>
+          <div class="actions" id="welcomeEntry">
+            <button class="primary choose">选择照片 <span aria-hidden="true">↗</span></button>
+            <button id="backToPhoto" hidden>返回当前照片</button>
+          </div>
         </div>
       </section>
       <section class="samples">
@@ -86,7 +94,7 @@
           <h1 id="filename"></h1>
           <p id="diagnosis"></p>
         </div>
-        <button id="switch">换张照片 ↗</button>
+        <div class="actions" id="studioEntry"><button id="switch">换张照片 ↗</button></div>
       </div>
       <div class="workspace">
         <section class="canvas-panel">
