@@ -15,7 +15,7 @@ MOBILE = STATIC / "mobile"
 ASSETS = ROOT / "retouch_pipeline/assets"
 
 
-def resources(*, with_gear=False):
+def resources(*, with_gear=False, compact=False):
     paths = {p.relative_to(MOBILE).as_posix(): p for p in MOBILE.rglob("*") if p.is_file()}
     for asset in (STATIC / "composer").iterdir():
         if asset.is_file():
@@ -34,19 +34,25 @@ def resources(*, with_gear=False):
     if with_gear:
         result["composer/catalog.json"] = bundled_catalog()
         result["composer/gear.ptgear"] = PACK.read_bytes()
-    # Read the tiny camera files together on startup (one request on slow card/HTTP storage).
+    # Pocket reads the lossless base64 payloads from cloud.json. Ship each recipe
+    # only once, keeping catalog metadata and attribution files alongside it.
     nikon = []
     for folder, category in (("nikon_cloud_pack", "cloud"), ("nikon_gr_pack", "gr")):
         prefix = f"assets/{folder}/"
         for row in json.loads(result[prefix + "catalog.json"]):
-            nikon.append(dict(row, category=category, data=base64.b64encode(
-                result[prefix + row["file"]]).decode("ascii")))
+            key = prefix + row["file"]
+            data = result.pop(key) if compact else result[key]
+            nikon.append(dict(row, category=category, data=base64.b64encode(data).decode("ascii")))
     result["cloud.json"] = json.dumps(nikon, ensure_ascii=False, separators=(",", ":")).encode()
     prefix = "assets/film_pack/"
     films = json.loads(result[prefix + "catalog.json"])
     for row in films:
         row["path"] = prefix + Path(row["file"]).with_suffix(".bin").name
-    result["films.json"] = json.dumps(films, ensure_ascii=False).encode()
+    result["films.json"] = json.dumps(films, ensure_ascii=False, separators=(",", ":")).encode()
+    if compact:
+        # films.json is a superset of the film catalog. Retain both Nikon
+        # catalogs since their original category differs from the app's.
+        result.pop(prefix + "catalog.json")
     worker = result["sw.js"].decode()
     # Time-based release identifier keeps old and new offline installs separate.
     version = max([Path(__file__).stat().st_mtime_ns] + [p.stat().st_mtime_ns for p in paths.values()])
@@ -57,13 +63,22 @@ def resources(*, with_gear=False):
 
 
 def build(destination, *, with_gear=False):
-    files = resources(with_gear=with_gear)
+    files = resources(with_gear=with_gear, compact=True)
     total = sum(map(len, files.values()))
     core = total - len(files.get("composer/gear.ptgear", b""))
     if core >= 4_000_000:
         raise ValueError(f"Pocket 静态包超过 4 MB ({core} bytes)")
     if not with_gear:
         (destination / "composer/gear.ptgear").unlink(missing_ok=True)
+    # Remove redundant copies from older builds only when the bytes match.
+    for folder in ("film_pack", "nikon_cloud_pack", "nikon_gr_pack"):
+        for source in (ASSETS / folder).iterdir():
+            if (folder != "film_pack" or source.name != "catalog.json") and source.suffix.lower() != ".np3":
+                continue
+            previous = destination / "assets" / folder / source.name
+            if (previous.is_file() and not previous.resolve().is_relative_to(ASSETS.resolve())
+                    and previous.read_bytes() == source.read_bytes()):
+                previous.unlink()
     for key, data in files.items():
         target = destination / key
         target.parent.mkdir(parents=True, exist_ok=True)

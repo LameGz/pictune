@@ -1,5 +1,6 @@
 """Photo layout acceptance in the two real distributions, including offline reloads."""
 
+import base64
 import io
 import json
 import sys
@@ -52,6 +53,28 @@ def test_catalog_and_distribution():
             with Image.open(io.BytesIO(data)) as im:
                 im.load()
                 assert im.format == "WEBP" and im.width > 100
+
+
+def test_pocket_compact_recipes_preserve_all_originals(tmp_path):
+    from scripts.build_mobile_app import build as build_pocket
+
+    assert build_pocket(tmp_path) < 4_000_000
+    recipes = json.loads((tmp_path / "cloud.json").read_bytes())
+    assert len(recipes) == 35
+    for recipe in recipes:
+        folder = "nikon_cloud_pack" if recipe["category"] == "cloud" else "nikon_gr_pack"
+        raw = ROOT / "retouch_pipeline/assets" / folder / recipe["file"]
+        assert base64.b64decode(recipe["data"]) == raw.read_bytes()
+        assert not (tmp_path / "assets" / folder / raw.name).exists()
+    films = json.loads((tmp_path / "films.json").read_bytes())
+    assets = ROOT / "retouch_pipeline/assets"
+    original = json.loads((assets / "film_pack/catalog.json").read_bytes())
+    for old, new in zip(original, films, strict=True):
+        assert {k: new[k] for k in old} == old
+    for folder in ["nikon_cloud_pack", "nikon_gr_pack"]:
+        assert (tmp_path / "assets" / folder / "catalog.json").read_bytes() == (
+            assets / folder / "catalog.json"
+        ).read_bytes()
 
 
 def test_host_png_preserves_dimensions_and_pixels():
@@ -153,6 +176,10 @@ def test_pocket_editor_handoff_and_exif(page):
     button(page, "restoreExif").click()
     assert page.locator('[data-exif="model"]').input_value() == "TEST Z30"
     page.locator('[data-exif="signature"]').fill("Studio")
+    for key in ["mist", "ivory", "rose", "slate"]:
+        wait_paint(page, f'[data-bind="mark.mount"][value="{key}"]')
+        assert page.locator('[data-exif="signature"]').input_value() == "Studio"
+        assert page.locator('[data-exif="model"]').input_value() == "TEST Z30"
     wait_paint(page, '[data-bind="mark.layout"][value="split"]')
     wait_paint(page, '[data-bind="mark.layout"][value="film"]')
     assert page.locator('[data-bind="film.stock"] option').count() == 25
@@ -181,7 +208,11 @@ def test_composer_templates_and_shortcuts(page):
     enter(page, [SAMPLES / "street.jpg", SAMPLES / "portrait.jpg", SAMPLES / "landscape.jpg"])
     mode(page, "collage")
     buttons = page.locator('[data-bind="grid.template"]')
-    assert buttons.count() == 12
+    assert buttons.count() == 18
+    page.wait_for_function("""() => [...document.querySelector('#composer').shadowRoot
+        .querySelectorAll('canvas.sample')].every(c=>c.width!==300 && c.width>0)""")
+    assert buttons.evaluate_all("""els=>new Set(els.slice(0,6)
+        .map(el=>el.querySelector('canvas').toDataURL())).size""") == 6
     for key in buttons.evaluate_all("buttons=>buttons.map(b=>b.value)"):
         wait_paint(page, f'[data-bind="grid.template"][value="{key}"]')
         assert page.locator("#preview").evaluate("c=>c.width>0 && c.height>0")
@@ -202,6 +233,134 @@ def test_composer_templates_and_shortcuts(page):
     assert page.locator("#strip button").first.get_attribute("aria-label") == "portrait.jpg"
     assert page.locator("#desk").evaluate("e=>e.scrollWidth===e.clientWidth")
     assert not page.locator("#toast").text_content()
+
+
+def test_editorial_photos_title_and_export(page):
+    enter(page, [SAMPLES / "landscape.jpg", SAMPLES / "street.jpg", SAMPLES / "portrait.jpg"])
+    mode(page, "collage")
+    assert page.locator('[data-bind="grid.template"][aria-pressed=true]').get_attribute("value") == "journal"
+    page.locator('[data-bind="grid.title"]').fill("冬日旅行")
+    wait_paint(page, '[data-bind="grid.template"][value="arch"]')
+    assert page.locator('[data-bind="grid.title"]').input_value() == "冬日旅行"
+    before = page.locator("#preview").evaluate("c=>c.toDataURL()")
+    wait_paint(page, '[data-bind="grid.heading"]')
+    assert page.locator("#preview").evaluate("c=>c.toDataURL()") != before
+    button(page, "save").click()
+    page.locator('[data-bind="out.width"]').select_option("1440")
+    with page.expect_download() as result:
+        button(page, "export").click()
+    with Image.open(result.value.path()) as img:
+        assert img.size == (1440, 1800)
+        # The top left of the arch is cut away to reveal the terracotta stock.
+        assert np.max(np.abs(np.array(img.getpixel((90, 90))) - [164, 56, 35])) < 4
+        assert np.std(np.asarray(img)[400:1300, 100:800]) > 20
+
+
+def spread_sources():
+    # Channel R identifies the source, G and B increase across its surface.
+    files = []
+    for i in range(16):
+        w, h = [(180, 360), (640, 320), (400, 400), (540, 320)][i % 4]
+        a = np.empty((h, w, 3), np.uint8)
+        a[:, :, 0] = i * 14 + 20
+        a[:, :, 1] = np.linspace(22, 230, w)
+        a[:, :, 2] = np.linspace(22, 230, h)[:, None]
+        buf = io.BytesIO()
+        Image.fromarray(a).save(buf, "PNG")
+        files.append({"name": f"strip-{i:02}.png", "mimeType": "image/png", "buffer": buf.getvalue()})
+    return files
+
+
+@pytest.mark.parametrize("frame", ["clean", "instant", "album", "negative"])
+def test_swipe_sixteen_photos_nine_exports(page, frame):
+    enter(page, spread_sources())
+    mode(page, "collage")
+    assert page.locator('[data-bind="spread.mode"][value=swipe]').get_attribute("aria-pressed") == "true"
+    assert page.locator("#strip button.used").count() == 16
+    assert page.locator('[data-bind="spread.pages"]').input_value() == "9"
+    assert page.locator('[data-bind="spread.cut"]').input_value() == "50"
+    if frame != "clean":
+        wait_paint(page, f'[data-bind="spread.frame"][value="{frame}"]')
+    assert page.locator('[data-bind="spread.frame"][aria-pressed=true]').get_attribute("value") == frame
+    button(page, "swipe").click()
+    assert page.locator("#reader canvas").count() == 9
+    button(page, "pageNext").click()
+    page.locator("#readerNav strong").filter(has_text="02 / 09").wait_for()
+    page.locator('#panel [data-do="back"]').first.click()
+    downloads = []
+    page.on("download", downloads.append)
+    button(page, "save").click()
+    page.locator('[data-bind="out.width"]').select_option("1440")
+    assert "共 9 张" in page.locator("#sizeInfo").text_content()
+    button(page, "export").click()
+    page.locator("#progress").wait_for(state="hidden", timeout=60000)
+    assert "已导出 9 / 9" in page.locator("#toast").text_content()
+    page.wait_for_timeout(300)
+    assert len(downloads) == 9
+    seen = set()
+    previous = None
+    for i, d in enumerate(sorted(downloads, key=lambda d: d.suggested_filename)):
+        assert d.suggested_filename.endswith(f"-swipe-{i + 1:02}.jpg")
+        with Image.open(d.path()) as img:
+            assert img.size == (1440, 1440)
+            a = np.asarray(img).astype(np.int16)
+        # The outside quarters of each page cover its two different columns.
+        rows = [200, 540, 900, 1240]
+        for x in [350, 1090]:
+            seen.update(np.rint((a[rows, x, 0] - 20) / 14).astype(int))
+        if previous is not None:
+            # Test all 8 seams, including the 3→4 and 6→7 overview row wraps.
+            assert np.max(np.abs(previous[rows, -1] - a[rows, 0])) < 8
+            assert np.max(np.abs(a[rows, 0, 1] - 126)) < 6
+            assert (previous[rows, 1040, 1] < a[rows, 380, 1]).all()
+        previous = a
+    assert seen == set(range(16))
+
+
+@pytest.mark.parametrize("page", [True, False], indirect=True)
+def test_swipe_edit_and_restore(page):
+    enter(page, spread_sources())
+    mode(page, "collage")
+    assert page.locator("#desk").evaluate("el=>el.scrollWidth===el.clientWidth")
+    button(page, "swapSpread").click()
+    page.locator("#preview").click(
+        position={"x": 16, "y": page.locator("#preview").bounding_box()["height"] - 20}
+    )
+    assert page.locator("#strip button").first.get_attribute("aria-label") != "strip-00.png"
+    button(page, "swapSpread").click()
+    page.locator("#strip button").first.click()
+    assert page.locator("#strip button").first.get_attribute("aria-label") == "strip-00.png"
+    page.locator('[data-bind="spread.pages"]').select_option("6")
+    page.locator('[data-bind="spread.aspect"]').select_option("4:5")
+    page.locator('[data-bind="spread.cut"]').fill("35")
+    page.locator('[data-bind="photo.zoom"]').fill("150")
+    wait_paint(page, '[data-bind="spread.style"][value=double]')
+    wait_paint(page, '[data-bind="spread.style"][value=wide]')
+    wait_paint(page, '[data-bind="spread.style"][value=half]')
+    button(page, "swipe").click()
+    assert page.locator("#reader canvas").count() == 6
+    assert page.locator("#reader canvas").first.evaluate("c=>[c.width,c.height]") == [720, 900]
+    assert page.locator("#reader").evaluate("r=>Math.abs(r.scrollWidth-6*r.clientWidth)<5")
+    page.locator('#panel [data-do="back"]').first.click()
+    wait_paint(page, '[data-bind="spread.mode"][value=regular]')
+    assert page.locator("#strip button.used").count() == 9
+    wait_paint(page, '[data-bind="spread.mode"][value=swipe]')
+    assert page.locator("#strip button.used").count() == 16
+    button(page, "next").click()
+    assert page.locator("#strip button").first.get_attribute("aria-label") == "strip-01.png"
+    button(page, "prefs").click()
+    page.locator('[data-bind="prefs.remember"]').check()
+    page.locator('#panel [data-do="back"]').first.click()
+    button(page, "close").click()
+    page.wait_for_timeout(400)
+    page.reload()
+    enter(page)
+    assert page.locator('[data-bind="spread.pages"]').input_value() == "6"
+    assert page.locator('[data-bind="spread.cut"]').input_value() == "35"
+    assert page.locator('[data-bind="photo.zoom"]').input_value() == "150"
+    button(page, "resetSpread").click()
+    assert page.locator('[data-bind="spread.pages"]').input_value() == "9"
+    assert page.locator('[data-bind="photo.zoom"]').input_value() == "100"
 
 
 def test_independent_slices_preserve_order_and_seam(page):
@@ -265,6 +424,9 @@ def test_full_camera_pack_offline(page):
     enter(page, [SAMPLES / "portrait.jpg"])
     mode(page, "camera")
     assert page.locator("#cameras button").count() == 95
+    for key in ["paper", "noir", "glass", "sand"]:
+        wait_paint(page, f'[data-bind="body.studio"][value="{key}"]')
+        assert page.locator('[data-bind="body.studio"][aria-pressed=true]').get_attribute("value") == key
     page.locator("#cameraSearch").fill("尼康z30")
     wait_paint(page, '[data-id="nikon-z30"]')
     button(page, "favorite").click()

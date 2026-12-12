@@ -1,4 +1,5 @@
 import { templates, metadata, cameraName } from "./render.js";
+import { bindings, editions, mounts, studios, preset } from "./looks.js";
 import { catalog, installed, thumbnail } from "./media.js";
 
 export const esc = (text) =>
@@ -42,6 +43,17 @@ const brands = {
 
 export const defaults = () => ({
   mode: "watermark",
+  spread: {
+    mode: "regular",
+    frame: "clean",
+    pages: "9",
+    style: "half",
+    aspect: "1:1",
+    cut: 50,
+    bg: "#faf8f3",
+    gap: 0,
+    radius: 0,
+  },
   body: {
     id: "nikon-z30",
     scale: 50,
@@ -268,6 +280,7 @@ function cameraPanel(s, item) {
   return (
     (installed() ? "" : installPanel()) +
     row("<strong>" + esc(cameraName(selected)) + "</strong>" + btn("favorite", star ? "★ 已收藏" : "☆ 收藏")) +
+    (installed() ? samples("body.studio", studios, activePreset("body", s.body, studios)) : "") +
     '<input id="cameraSearch" type="search" aria-label="查找机身" placeholder="搜索品牌、型号或别名" value="' +
     esc(s.ui.search) +
     '">' +
@@ -324,6 +337,31 @@ function filmPanel(s) {
   );
 }
 
+function activePreset(group, settings, entries) {
+  return Object.keys(entries).find((id) =>
+    Object.entries(preset(group, id)).every(([key, value]) => settings[key] === value),
+  );
+}
+function samples(group, entries, selected) {
+  const cards = Object.entries(entries).map(([key, v]) => {
+    const name = v.name || v[0];
+    return (
+      '<button type="button" data-bind="' +
+      group +
+      '" value="' +
+      key +
+      '" aria-pressed="' +
+      (selected === key) +
+      '">' +
+      '<span><canvas class="sample" aria-hidden="true"></canvas></span>' +
+      name +
+      "</button>"
+    );
+  });
+  return (
+    '<div class="templates ' + (group === "grid.template" ? "" : "quartet") + '">' + cards.join("") + "</div>"
+  );
+}
 function markPanel(s, item) {
   const m = s.mark,
     f = field("mark", m),
@@ -362,7 +400,7 @@ function markPanel(s, item) {
     .join("");
   return (
     f.tabs("layout", { center: "居中", split: "左右分栏", film: "胶卷片边" }) +
-    (film ? filmPanel(s) : "") +
+    (film ? filmPanel(s) : samples("mark.mount", mounts, activePreset("mark", m, mounts))) +
     section(
       "EXIF 与签名",
       fields + f.check("equivalent", "使用 35mm 等效焦距") + btn("restoreExif", "还原原图 EXIF"),
@@ -404,41 +442,69 @@ function markPanel(s, item) {
   );
 }
 
+function collage(s, item) {
+  const a = s.spread,
+    f = field("spread", a);
+  const tabs = f.tabs("mode", { regular: "拼图与切图", swipe: "跨页拼贴" });
+  if (a.mode !== "swipe") return tabs + mosaic(s);
+  return (
+    tabs +
+    row(
+      '<strong id="spreadCount"></strong>' +
+        btn("swapSpread", "互换位置") +
+        btn("swipe", "连滑预览 ›", 'class="accent"'),
+    ) +
+    samples("spread.frame", bindings, a.frame || "clean") +
+    '<div class="row spreadSize">' +
+    f.select(
+      "pages",
+      "导出页数",
+      Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 2, i + 2 + " 页"])),
+    ) +
+    f.select("aspect", "单页比例", { "1:1": "1:1", "4:5": "4:5", "3:4": "3:4", "16:9": "16:9" }) +
+    "</div>" +
+    f.tabs("style", { half: "左右各半", double: "双排错落", wide: "横向长卷" }) +
+    (a.style === "half" ? f.slide("cut", "左页占比", 25, 75) : "") +
+    (item
+      ? field("photo", { zoom: Math.round((item.focus || 1) * 100) }).slide("zoom", "照片缩放", 100, 300, 5)
+      : "") +
+    note("点按选图，拖动调整取景，双击复位。总览按发布顺序换行。") +
+    '<p class="note" id="spreadLive" hidden>跨页拼贴使用实况封面，导出静态 JPG。</p>' +
+    section(
+      "拼贴样式",
+      f.slide("gap", "照片间距", 0, 8, 0.5) +
+        f.slide("radius", "圆角", 0, 28, 0.5) +
+        f.color("bg", "底色") +
+        row(btn("resetCrop", "复位构图") + btn("resetSpread", "恢复默认")),
+    )
+  );
+}
+
 function mosaic(s) {
   const g = s.grid,
     f = field("grid", g),
     [, max, , nx] = templates[g.template];
   const pair = g.template.startsWith("pair"),
     long = max === Infinity;
-  const choices = Object.entries(templates)
-    .map(
-      ([id, [title, , , cols]]) =>
-        (id === "slice9" ? "<h4>社交切图 · 单张照片</h4>" : "") +
-        '<button type="button" data-bind="grid.template" value="' +
-        id +
-        '" aria-pressed="' +
-        (id === g.template) +
-        '">' +
-        '<i class="gridIcon ' +
-        id +
-        '">' +
-        Array.from(
-          {
-            length: cols
-              ? cols * (id === "slice3" ? 1 : cols)
-              : Math.min(9, templates[id][1] === Infinity ? 3 : templates[id][1]),
-          },
-          () => "<b></b>",
-        ).join("") +
-        "</i>" +
-        title +
-        "</button>",
-    )
-    .join("");
+  const edition = editions[g.template];
+  const collection = (name, filter) =>
+    "<h4>" +
+    name +
+    "</h4>" +
+    samples(
+      "grid.template",
+      Object.fromEntries(Object.entries(templates).filter(([id]) => filter(id))),
+      g.template,
+    );
   return (
-    '<div class="templates">' +
-    choices +
-    "</div>" +
+    collection("精选版式", (id) => editions[id]) +
+    (edition
+      ? (g.template !== "arch" && g.template !== "journal" ? f.check("numbers", "显示编号") : "") +
+        f.check("heading", "版式标题") +
+        (g.heading ? f.text("title", "标题", edition.title, 36) : "")
+      : "") +
+    collection("基础拼图", (id) => !editions[id] && !id.startsWith("slice")) +
+    collection("社交切图 · 单张照片", (id) => id.startsWith("slice")) +
     note(
       nx
         ? "从一张原图分块输出，预览切线与编号不会出现在成片中。"
@@ -454,7 +520,7 @@ function mosaic(s) {
         f.slide("radius", "圆角", 0, 28, 0.5) +
         (pair
           ? f.check("labels", "显示对比标识") + f.text("before", "左 / 上") + f.text("after", "右 / 下")
-          : nx || long
+          : nx || long || edition
             ? ""
             : f.check("numbers", "照片编号") +
               f.check("heading", "标题栏") +
@@ -465,7 +531,11 @@ function mosaic(s) {
 }
 
 export function inspector(s, item) {
-  return s.mode === "camera" ? cameraPanel(s, item) : s.mode === "watermark" ? markPanel(s, item) : mosaic(s);
+  return s.mode === "camera"
+    ? cameraPanel(s, item)
+    : s.mode === "watermark"
+      ? markPanel(s, item)
+      : collage(s, item);
 }
 
 export function preferences(s) {
@@ -498,7 +568,7 @@ export function preferences(s) {
 
 export function output(s, count, motion) {
   const f = field("out", s.out),
-    cols = s.mode === "collage" && templates[s.grid.template][3];
+    cols = s.mode === "collage" && (s.spread.mode === "swipe" || templates[s.grid.template][3]);
   return (
     (count > 1 && s.mode !== "collage"
       ? f.tabs("scope", { current: "当前照片", all: "全部 " + count + " 张" })

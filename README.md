@@ -10,7 +10,7 @@
 [![Build Android APK](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml/badge.svg)](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)
 ![Offline Filters](https://img.shields.io/badge/离线滤镜-65%20全彩%20+%20121%20机身曲线-0ea5e9)
 ![License](https://img.shields.io/badge/License-MIT-blue)
-[![Tests](https://img.shields.io/badge/Tests-214%20Passing-22c55e)](CHANGELOG.md#验证记录)
+[![Tests](https://img.shields.io/badge/Tests-222%20Passing-22c55e)](CHANGELOG.md#验证记录)
 [![LINUX DO](https://img.shields.io/badge/LINUX_DO-友情链接-ffb000?logo=linux&logoColor=white)](https://linux.do)
 
 [下载安卓 APK](https://github.com/LameGz/pictune/releases/latest) · [快速开始](#快速开始) · [照片排版](#照片排版) · [更新日志](#更新日志)
@@ -25,6 +25,7 @@
 
 | 日期 | 版本 | 主要变化 |
 | --- | --- | --- |
+| 2026-12-12 | **开发中** | [跨页拼贴](#跨页拼贴)可以把 16 张照片排成 9 页，左右滑动时画面连续。新增 6 套拼图、4 款跨页相框和照片实时预览。 |
 | 2026-12-12 | **开发中** | Pocket 和桌面工作台新增[照片排版](#照片排版)。调好色就能展示机身、添加胶卷片边、拼图或切图，也可以保留实况。 |
 | 2026-12-04 | [v1.0.0](https://github.com/LameGz/pictune/tree/v1.0.0) | 安卓端支持 Z30 直传、连拍挑片、65 套离线滤镜、121 套机身预设和四款 EXIF 相框。 |
 
@@ -51,7 +52,7 @@
 | 模块 | 核心体验 | 适用场景 |
 |---|---|---|
 | **📱 PicTune Pocket** | 离线预览 **65 套尼康云创、理光 GR 和胶片滤镜**。在滤镜页加光影、拍立得、35mm 胶片或经典白框，保存高清图。 | 外拍调色、快速加框 |
-| **[照片排版](#照片排版)** | 手机和桌面共用一套编辑器。支持 **95 款机身、25 种胶卷片边、9 套拼图、3 套切图**，可保存本机草稿。 | 展示器材、制作组照、发布九宫格 |
+| **[照片排版](#照片排版)** | 手机和桌面共用一套编辑器。支持 **95 款机身、25 种胶卷片边、15 套拼图、3 套切图和跨页拼贴**，可保存本机草稿。 | 展示器材、制作组照、发布九宫格 |
 | **⚡ USB-C / Wi-Fi 直传 + 智能挑片** | **USB-C OTG 流式原片直传** + 净室 **ISO 15740 Wi-Fi PTP/IP 边拍边传** + **SD 读卡器 SAF**；自带 **NEF+JPG 自动配对**、连拍清晰度优选、`.NEF` 内嵌 JPEG 秒开与 Z30 快门次数查询。 | 无电脑快速拉图、连拍去糊挑片、回家插线增量归档 |
 | **🎞️ 一键「存进 Z30」机身槽位** | 滤镜页一键呼出精简 **3×3 `C1–C9` 槽位面板**，通过 USB-C OTG 写入 121 套机身预设、当前滤镜转换曲线或「参考图提取影调」（写前自动备份 + 防误覆盖确认 + 逐字节校验）。 | 机身直出影调、离线预览与配方分享 |
 | **🖥️ 桌面专业工作台（可选增强）** | 回家连上 Windows 后端即可解锁：**16-bit 相机 RAW 显影（`rawpy` -2 EV 高光预留）**、**HuiZeng AI 一键变好看**、**参考图一键抄色**、**一句话 AI 修图（OpenAI 兼容 / Ollama）**、**5 套创意设计海报**与 **S0–S6 商业同轴光影质检**。 | RAW 精修、16-bit 无损 TIFF 交付、商业级暗调后期 |
@@ -116,6 +117,30 @@ python -m http.server 8890 --directory dist_mobile
 
 手机点顶部 **「排版」**，桌面点 **「照片排版」**。选中的照片会带上当前调色效果和可用的拍摄信息。也可以直接点「试用样片」，先看看效果。
 
+### 六套精选拼图
+
+![同一组照片套用漫游画报、纸上来信、落日拱廊、留白展签、银盐印样和宽银幕后的成片](docs/images/composer-gallery.jpg)
+
+进入 **「拼图 → 拼图与切图」**，模板缩略图会换成你自己的照片。把最喜欢的照片移到第一位，选「漫游画报」或「落日拱廊」突出主图。想保留手帐感，可以试试「纸上来信」。标题可以改成旅行地名，也可以关闭。查看[每套版式能放几张照片](docs/photo-composer.md#精选版式)。
+
+### 跨页拼贴
+
+把 16 张照片放进朋友圈九宫格。下面从左到右展示第 1 页、滑到一半时的完整山路和第 2 页。
+
+<p align="center">
+  <img src="docs/images/pocket-swipe-reader.jpg" alt="第 1 页右侧显示山路的左半张" width="31%" />
+  <img src="docs/images/pocket-swipe-middle.jpg" alt="在两页之间停住时两边合成同一张山路照片" width="31%" />
+  <img src="docs/images/pocket-swipe-right.jpg" alt="第 2 页左侧显示山路的右半张" width="31%" />
+</p>
+
+1. 点「＋ 添加」选 16 张照片，进入 **「拼图 → 跨页拼贴」**。默认生成 9 页正方形图片，选「左右各半」时照片横跨相邻两页。
+2. 选「原片无边」「月白画册」「暗房胶卷」或「手帐相纸」。点按选图，拖动取景，点「连滑预览」检查 8 处接缝。
+3. 在「导出作品」保存 9 张 JPG。发朋友圈时按文件名末尾 **01 到 09** 的顺序选图。九宫格分三行显示，点开大图后按顺序左右滑动，第 3 到 4 页和第 6 到 7 页也连续。
+
+跨页使用实况照片的静态封面。推荐保留正方形原尺寸，避免发布时单独裁剪某一页。详见[跨页构图与导出](docs/photo-composer.md#跨页构图与导出)。
+
+### 其他排版方式
+
 <p align="center">
   <img src="docs/images/pocket-film.jpg" alt="水印页为街景加上 Kodak Portra 400 胶卷片边" width="31%" />
   <img src="docs/images/pocket-triptych.jpg" alt="电影三联把三张照片横向取景后纵向拼成一张组照" width="31%" />
@@ -134,7 +159,7 @@ python -m http.server 8890 --directory dist_mobile
 
 **导出时**，JPG 宽度可选 1440、2160 或 4096 像素。切图按每张的宽度计算。例如，九宫格切图选 1440，会得到 9 张宽度各为 1440 像素的图片。桌面工作台仍可单独导出 16 位 TIFF。
 
-**保留实况**时，导入带视频的 Motion Photo，或同时选中同名的照片与 MOV / MP4。拼图或切图后点「预览实况」，在导出面板勾选「保留实况照片」。视频最长 3 秒，默认静音，可选择保留首张实况原声。播放效果取决于设备编解码能力和相册支持。
+**保留实况**时，导入带视频的 Motion Photo，或同时选中同名的照片与 MOV / MP4。在「拼图与切图」点「预览实况」，在导出面板勾选「保留实况照片」。视频最长 3 秒，默认静音，可选择保留首张实况原声。播放效果取决于设备编解码能力和相册支持。
 
 ### 本地预览排版
 

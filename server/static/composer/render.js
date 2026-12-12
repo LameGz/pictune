@@ -1,6 +1,9 @@
 import { filmPlan, filmEdge, dateBack } from "./film.js";
+import { inSpread, paintPage, paintSpread, spreadPlan } from "./spread.js";
+import { editions, editionPlan, editionTitle, onPrint, printEdge, stationery } from "./looks.js";
 
 export const templates = {
+  ...Object.fromEntries(Object.entries(editions).map(([key, e]) => [key, [e.name, e.max, e.ratio]])),
   grid9: ["九宫格", 9, "1:1"],
   numbered: ["编号九宫格", 9, "3:4"],
   grid4: ["四宫格", 4, "1:1"],
@@ -46,6 +49,13 @@ export function templateStyle(key) {
     labels: key.startsWith("pair"),
     before: "Before",
     after: "After",
+    ...(editions[key] && {
+      padding: editions[key].padding,
+      gap: editions[key].gap,
+      bg: editions[key].bg,
+      heading: true,
+      numbers: true,
+    }),
   };
 }
 
@@ -84,6 +94,7 @@ function gridPlan(w, items, s, tile) {
   const cells = [],
     outer = (w * s.padding) / 100,
     gap = (w * s.gap) / 100;
+  if (editions[key]) return editionPlan(w, Math.round(w / ratio(s.aspect, ratio(templates[key][2], 1))), n, s);
   if (key === "horizontal") {
     const row = w / (items.reduce((sum, i) => sum + i.aspect, 0) + (s.padding * 2 + s.gap * (n - 1)) / 100);
     const pad = (row * s.padding) / 100;
@@ -115,13 +126,11 @@ function gridPlan(w, items, s, tile) {
   const ch = (h - outer * 2 - header - foot * rows - rowGap * (rows - 1)) / rows;
   if (ch < 1) throw Error("画幅不足，请减小留白或间距");
   for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / cols),
+      inRow = Math.min(cols, n - row * cols);
+    const width = inRow === cols ? cw : (w - outer * 2 - gap * (inRow - 1)) / inRow;
     cells.push({
-      ...rect(
-        outer + (i % cols) * (cw + gap),
-        outer + header + Math.floor(i / cols) * (ch + foot + rowGap),
-        cw,
-        ch,
-      ),
+      ...rect(outer + (i % cols) * (width + gap), outer + header + row * (ch + foot + rowGap), width, ch),
       crop: "pan",
       number: numbers ? pad(i + 1) : "",
       label: s.labels && key.startsWith("pair") ? (i ? s.after || "After" : s.before || "Before") : "",
@@ -131,6 +140,7 @@ function gridPlan(w, items, s, tile) {
 }
 
 export function layout(w, items, state, tile = null) {
+  if (inSpread(state)) return spreadPlan(w, items, state.spread, tile);
   const item = items[0],
     a = item.aspect;
   if (state.mode === "collage") return gridPlan(w, items, state.grid, tile);
@@ -189,17 +199,23 @@ export function layout(w, items, state, tile = null) {
 
 function rounded(ctx, r, radius) {
   ctx.beginPath();
-  if (radius && ctx.roundRect) ctx.roundRect(r.x, r.y, r.w, r.h, radius);
+  if (r.arch) {
+    const top = Math.min(r.w / 2, r.h * 0.65);
+    ctx.ellipse(r.x + r.w / 2, r.y + top, r.w / 2, top, 0, Math.PI, 2 * Math.PI);
+    ctx.lineTo(r.x + r.w, r.y + r.h);
+    ctx.lineTo(r.x, r.y + r.h);
+    ctx.closePath();
+  } else if (radius && ctx.roundRect) ctx.roundRect(r.x, r.y, r.w, r.h, radius);
   else ctx.rect(r.x, r.y, r.w, r.h);
 }
 
 export function cover(ctx, image, r, pan = [0.5, 0.5], slice) {
-  const iw = image.videoWidth || image.width,
-    ih = image.videoHeight || image.height;
+  const iw = image.videoWidth || image.naturalWidth || image.width,
+    ih = image.videoHeight || image.naturalHeight || image.height;
   const nx = slice?.nx || 1,
     ny = slice?.ny || 1,
     index = slice?.tile || 0;
-  const scale = Math.max((r.w * nx) / iw, (r.h * ny) / ih);
+  const scale = Math.max((r.w * nx) / iw, (r.h * ny) / ih) * (r.focus || 1);
   const sw = r.w / scale,
     sh = r.h / scale;
   ctx.drawImage(
@@ -344,6 +360,7 @@ function markText(ctx, p, s) {
 
 function gridLabels(ctx, p, s, preview) {
   const color = ink(s.bg);
+  if (p.edition) return editionTitle(ctx, p, s, color);
   if (p.header) text(ctx, s.title, p.w / 2, p.header, 0.04 * p.w, 0.88 * p.w, color);
   for (const r of p.cells) {
     if (r.number)
@@ -398,17 +415,23 @@ export function paint(canvas, p, items, images, s, assets, preview = false) {
   if (!ctx) throw Error("无法分配画布，请减小尺寸");
   ctx.imageSmoothingQuality = "high";
   const grid = s.mode === "collage",
+    gridStyle = p.views ? s.spread : s.grid,
     mark = s.mode === "watermark";
   if (grid) {
-    ctx.fillStyle = s.grid.bg;
+    ctx.fillStyle = gridStyle.bg;
     ctx.fillRect(0, 0, p.w, p.h);
+    if (p.edition === "print") stationery(ctx, p.w, p.h, p.u);
   } else if (!mark) camera(ctx, p, images[0], s.body, assets);
   else if (p.film) filmEdge(ctx, p, s.film, assets.stock, assets.index);
   else backdrop(ctx, rect(0, 0, p.w, p.h), images[0], s.mark);
-  p.cells.forEach((r, i) => {
-    const corner = grid ? s.grid.radius : mark ? s.mark.radius : 0;
+  const draw = (r, i, image = images[i]) => {
+    const corner = grid ? gridStyle.radius : mark ? s.mark.radius : 0;
     const radius = p.film ? p.mm * 0.4 : (Math.min(r.w, r.h) * corner) / 100;
     ctx.save();
+    if (r.frame) {
+      onPrint(ctx, r);
+      printEdge(ctx, r, i, ink(gridStyle.bg), !!p.views || gridStyle.numbers);
+    }
     rounded(ctx, r, radius);
     if (mark && !p.film && s.mark.shadow) {
       ctx.save();
@@ -420,10 +443,13 @@ export function paint(canvas, p, items, images, s, assets, preview = false) {
       ctx.restore();
     }
     ctx.clip();
-    if (r.crop) cover(ctx, images[i], r, items[i][r.crop], p.tile == null ? null : p);
-    else ctx.drawImage(images[i], r.x, r.y, r.w, r.h);
+    if (r.crop) cover(ctx, image, r, items[i][r.crop], p.tile == null || p.views ? null : p);
+    else ctx.drawImage(image, r.x, r.y, r.w, r.h);
     ctx.restore();
-  });
+  };
+  if (p.views && typeof images === "function") return paintPage(ctx, p, draw, images);
+  if (p.views) return paintSpread(ctx, p, draw, preview, assets.active);
+  p.cells.forEach((r, i) => draw(r, i));
   if (grid) gridLabels(ctx, p, s.grid, preview);
   else if (mark) {
     if (!p.film) markText(ctx, p, s.mark);

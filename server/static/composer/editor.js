@@ -1,4 +1,6 @@
-import { layout, paint, templates, templateStyle, clamp, pad, cover } from "./render.js";
+import { layout, paint, templates, templateStyle, clamp, pad } from "./render.js";
+import { inSpread, spreadHit } from "./spread.js";
+import { bindings, localDelta, localPoint, preset } from "./looks.js";
 import { defaults, esc, btn, inspector, preferences, output, cameraList } from "./panels.js";
 import {
   blank,
@@ -9,6 +11,7 @@ import {
   installPack,
   installed,
   cameraBitmap,
+  thumbnail,
   releaseArt,
   loadFont,
   motionPart,
@@ -95,18 +98,20 @@ let saveTimer,
   zoom = 1,
   move = [0, 0],
   currentKey;
-let folder;
+let folder,
+  swapping = false;
 const previews = new Map();
 const item = () => photos[pos];
 const isGrid = () => s.mode === "collage";
-const selected = () => {
-  if (!photos.length) return [];
-  if (!isGrid()) return [item()];
-  const [, max] = templates[s.grid.template],
-    start = photos.length > max ? pos : 0;
-  return photos.slice(start, start + max);
+const selected = (style = s, source = photos) => {
+  if (!source.length) return [];
+  if (style.mode !== "collage") return [source[pos]];
+  if (inSpread(style)) return source.slice();
+  const [, max] = templates[style.grid.template],
+    start = source.length > max ? pos : 0;
+  return source.slice(start, start + max);
 };
-const isLive = () => isGrid() && selected().some((p) => p.motion);
+const isLive = () => isGrid() && !inSpread(s) && selected().some((p) => p.motion);
 const safe =
   (fn) =>
   async (...args) => {
@@ -226,9 +231,10 @@ async function add(blob, name, meta, motion, key) {
   }
   try {
     const thumb = blank(),
-      size = 144;
-    thumb.width = thumb.height = size;
-    cover(thumb.getContext("2d"), image, { x: 0, y: 0, w: size, h: size });
+      scale = Math.min(1, 256 / Math.max(image.width, image.height));
+    thumb.width = Math.max(1, Math.round(image.width * scale));
+    thumb.height = Math.max(1, Math.round(image.height * scale));
+    thumb.getContext("2d").drawImage(image, 0, 0, thumb.width, thumb.height);
     const photo = {
       name,
       blob,
@@ -318,16 +324,17 @@ async function render() {
     $("status").textContent = "请下载或导入机身素材";
     return;
   }
-  const w = Math.min(1500, Math.max(720, $("stage").clientWidth * 1.6));
+  const w = Math.min(1500, Math.max(inSpread(s) ? 1200 : 720, $("stage").clientWidth * 1.6));
   let p = layout(Math.round(w), items, s);
   if (p.h > 2900) p = layout(Math.max(32, Math.floor((w * 2900) / p.h)), items, s);
   const art = await assets(photos.indexOf(items[0]));
+  if (inSpread(s)) art.active = pos;
   const images = [];
   for (let i = 0; i < items.length; i++) {
     if (version !== ticket || job) return;
     const photo = items[i];
     let image = previews.get(photo);
-    const edge = Math.min(1800, Math.ceil(Math.max(p.cells[i].w, p.cells[i].h) * 1.4));
+    const edge = Math.min(1800, Math.ceil(Math.max(p.cells[i].w, p.cells[i].h) * (p.views ? 2 : 1.4)));
     if (!image || Math.max(image.width, image.height) < Math.min(edge, Math.max(photo.width, photo.height))) {
       const decoded = await bitmap(photo, edge);
       if (version !== ticket || job) {
@@ -353,9 +360,11 @@ async function render() {
   canvas.hidden = false;
   canvas.dataset.mode = s.mode;
   canvas.dataset.version = version;
-  $("status").textContent = isGrid()
-    ? templates[s.grid.template][0] + " · " + items.length + " 张"
-    : item().name;
+  $("status").textContent = p.views
+    ? "跨页拼贴 · " + s.spread.pages + " 页"
+    : isGrid()
+      ? templates[s.grid.template][0] + " · " + items.length + " 张"
+      : item().name;
 }
 
 function resetView() {
@@ -402,7 +411,69 @@ function syncStrip() {
   control("next").disabled = pos >= photos.length - 1;
   q('#strip [aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
+function applyLook(style, path, id) {
+  if (path === "spread.frame") {
+    const { bg, gap, radius } = bindings[id];
+    style.spread = { ...style.spread, frame: id, bg, gap, radius };
+  } else if (path === "mark.mount" || path === "body.studio") {
+    const group = path.split(".")[0];
+    style[group] = { ...style[group], ...preset(group, id) };
+  } else {
+    const { before, after, title } = style.grid;
+    style.grid = { ...templateStyle(id), before, after, title, ...style.overrides };
+  }
+}
+
+// Render only from small local thumbnails, never decode all originals to
+// populate the template chooser. Discard results for an old panel.
+async function sampleCards() {
+  const cards = root.querySelectorAll("canvas.sample");
+  if (!cards.length) return;
+  const thumbs = [...root.querySelectorAll("#strip img")];
+  if (!thumbs.length) {
+    const demo = new Image();
+    demo.src = options.demo || "./samples/street.jpg";
+    thumbs.push(demo);
+  }
+  const art = {};
+  if (s.mode === "camera") {
+    art.camera = catalog.cameras.find((c) => c.id === s.body.id);
+    art.art = new Image();
+    art.art.src = thumbnail(art.camera);
+    await art.art.decode();
+  }
+  await Promise.all(thumbs.map((img) => img.decode()));
+  if (!cards[0].isConnected) return;
+  const source = photos.length
+    ? photos
+    : Array.from({ length: inSpread(s) ? 16 : 9 }, () => ({
+        aspect: thumbs[0].naturalWidth / thumbs[0].naturalHeight,
+        meta: {},
+        edits: {},
+      }));
+  for (const card of cards) {
+    const btn = card.closest("button");
+    const style = { ...s };
+    applyLook(style, btn.dataset.bind, btn.value);
+    const items = selected(style, source);
+    const images = items.map((photo) => thumbs[source.indexOf(photo) % thumbs.length]);
+    const tile = inSpread(style) ? 0 : null;
+    let plan = layout(192, items, style, tile);
+    if (plan.h > 480) plan = layout(Math.max(1, Math.floor((192 * 480) / plan.h)), items, style, tile);
+    if (plan.h < 1 || plan.h > 1500) continue;
+    paint(card, plan, items, images, style, art, !!plan.nx);
+  }
+}
+
 function refresh(reset = false) {
+  swapping = false;
+  if (isGrid() && photos.length && !s.spread.chosen) {
+    s.spread.mode = photos.length > 9 ? "swipe" : "regular";
+    const key =
+      photos.length <= 5 ? "journal" : photos.length === 6 ? "gallery" : photos.length < 9 ? "proof" : "grid9";
+    if (s.grid.template !== key) applyLook(s, "grid.template", key);
+  }
+  if (inSpread(s)) for (const photo of photos) photo.spreadPan ??= [0.5, 0.5];
   if (!s.prefs.sync && item() && item() !== activeStylePhoto) {
     if (item().style) {
       const signature = s.mark.signature;
@@ -431,6 +502,15 @@ function refresh(reset = false) {
   }
   syncStrip();
   $("controls").innerHTML = inspector(s, item());
+  sampleCards().catch((e) => console.warn("无法预览模板", e));
+  if (inSpread(s)) {
+    $("spreadCount").textContent = photos.length + " 张照片 → " + s.spread.pages + " 页";
+    control("swipe").disabled = !photos.length;
+    control("swapSpread").disabled = photos.length < 2;
+    if (item())
+      q('[data-bind="photo.zoom"]').closest("label").querySelector("span").textContent = pad(pos + 1) + " 缩放";
+    if (photos.some((p) => p.motion)) $("spreadLive").hidden = false;
+  }
   schedule();
   remember();
 }
@@ -450,6 +530,7 @@ function reorderFields(index, delta) {
 }
 function choose(index) {
   if (!photos[index]) return;
+  if (swapping && inSpread(s)) [photos[pos], photos[index]] = [photos[index], photos[pos]];
   pos = index;
   refresh();
 }
@@ -464,9 +545,16 @@ function erase() {
 
 function change(path, value, rebuild = true) {
   const [group, k] = path.split(".");
-  if (group === "grid" && k === "template") {
-    const { before, after, title } = s.grid;
-    s.grid = { ...templateStyle(value), before, after, title, ...s.overrides };
+  if (path === "photo.zoom") {
+    if (item()) item().focus = value / 100;
+    schedule();
+    remember();
+    return;
+  }
+  if (group === "spread" || group === "grid") s.spread.chosen = true;
+  if (group === "spread" && rebuild) resetView();
+  if (["grid.template", "spread.frame", "mark.mount", "body.studio"].includes(path)) {
+    applyLook(s, path, value);
     resetView();
   } else {
     if (group === "grid" && ["padding", "gap", "radius", "bg"].includes(k)) s.overrides[k] = value;
@@ -498,10 +586,86 @@ function modal(title, body) {
   $("panelBody").innerHTML = body;
   panel.showModal();
 }
+async function swipe() {
+  if (!inSpread(s) || !photos.length) return;
+  if (photos.some((photo) => !previews.has(photo))) await render();
+  const images = photos.map((p) => previews.get(p));
+  if (images.some((v) => !v)) return notify("照片正在载入，请稍候");
+  const pages = +s.spread.pages;
+  const first = layout(720, photos, s, 0);
+  modal(
+    "连滑预览",
+    '<div id="reader" aria-label="跨页拼贴" tabindex="0"></div>' +
+      '<div class="row" id="readerNav">' +
+      btn("pagePrev", "‹ 上一页") +
+      '<strong aria-live="polite"></strong>' +
+      btn("pageNext", "下一页 ›") +
+      "</div>" +
+      "<small>左右滑动检查接缝。发布时请按 01 到 " +
+      pad(pages) +
+      " 的顺序选图。</small>",
+  );
+  panel.classList.add("reading");
+  panel.style.setProperty("--paper", first.w / first.h);
+  const reader = $("reader"),
+    prev = control("pagePrev"),
+    next = control("pageNext");
+  const refreshPage = () => {
+    const index = clamp(Math.round(reader.scrollLeft / reader.clientWidth) || 0, 0, pages - 1);
+    q("#readerNav strong").textContent = pad(index + 1) + " / " + pad(pages);
+    prev.disabled = index === 0;
+    next.disabled = index === pages - 1;
+    return index;
+  };
+  const turn = (delta) =>
+    reader.scrollTo({ left: (refreshPage() + delta) * reader.clientWidth, behavior: "smooth" });
+  actions.pagePrev = () => turn(-1);
+  actions.pageNext = () => turn(1);
+  for (let i = 0; i < pages; i++) {
+    const page = blank();
+    page.setAttribute("aria-label", "第 " + (i + 1) + " 页");
+    paint(page, layout(first.w, photos, s, i), photos, images, s, {});
+    reader.append(page);
+  }
+  reader.onscroll = refreshPage;
+  reader.onpointerdown = (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const start = reader.scrollLeft,
+      x = e.clientX;
+    reader.setPointerCapture(e.pointerId);
+    reader.style.scrollSnapType = "none";
+    reader.onpointermove = (m) => {
+      reader.scrollLeft = start + x - m.clientX;
+    };
+    reader.onlostpointercapture = () => {
+      reader.onpointermove = null;
+      reader.style.scrollSnapType = "";
+      turn(0);
+    };
+  };
+  reader.focus();
+  refreshPage();
+}
+panel.addEventListener("keydown", (e) => {
+  if (!$("reader") || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === "ArrowLeft") actions.pagePrev();
+  else actions.pageNext();
+});
+panel.addEventListener("close", () => {
+  if (panel.open || !$("reader")) return;
+  panel.classList.remove("reading");
+  for (const c of root.querySelectorAll("#reader canvas")) c.width = 1;
+  $("panelBody").replaceChildren();
+  delete actions.pagePrev;
+  delete actions.pageNext;
+});
+
 function outputs() {
   if (isGrid()) {
     const [, , , cols, rows] = templates[s.grid.template];
     const items = selected();
+    if (inSpread(s)) return Array.from({ length: +s.spread.pages }, (_, tile) => ({ items, tile }));
     return cols ? Array.from({ length: cols * rows }, (_, tile) => ({ items, tile })) : [{ items }];
   }
   return (s.out.scope === "all" ? photos : [item()]).map((photo) => ({ items: [photo] }));
@@ -619,19 +783,27 @@ async function saveOne({ items, tile }, order, signal) {
     .replace(/\.[^.]*$/, "")
     .replace(/[^\w\u4e00-\u9fff.-]/g, "_")
     .slice(0, 60);
-  const suffix = isGrid() ? s.grid.template : s.mode;
+  const suffix = inSpread(s) ? "swipe" : isGrid() ? s.grid.template : s.mode;
   const filename = (animated ? "MVIMG_" : "") + name + "-PicTune-" + suffix + "-" + pad(order + 1) + ".jpg";
   if (plan.w * plan.h > 64000000 || plan.h > 32760) throw Error("画布过大，请减小导出宽度或分组拼接");
   try {
     const art = await assets(photos.indexOf(items[0]), style);
-    for (const [i, photo] of items.entries()) {
+    const decode = (i) => {
       signal.throwIfAborted();
+      const photo = items[i];
       const r = plan.cells[i],
-        scale = Math.max((r.w * (plan.nx || 1)) / photo.width, (r.h * (plan.ny || 1)) / photo.height);
-      images.push(await bitmap(photo, Math.ceil(scale * Math.max(photo.width, photo.height))));
+        scale =
+          Math.max((r.w * (plan.nx || 1)) / photo.width, (r.h * (plan.ny || 1)) / photo.height) *
+          (r.focus || 1);
+      return bitmap(photo, Math.ceil(scale * Math.max(photo.width, photo.height)));
+    };
+    if (plan.views) await paint(out, plan, items, decode, style, art);
+    else {
+      for (let i = 0; i < items.length; i++) images.push(await decode(i));
+      signal.throwIfAborted();
+      paint(out, plan, items, images, style, art);
     }
     signal.throwIfAborted();
-    paint(out, plan, items, images, style, art);
     let jpg = await encode(out, "image/jpeg", s.out.quality / 100);
     out.width = out.height = 1;
     if (animated) jpg = motionJpeg(jpg, await motion(items, images, art, tile, signal, false));
@@ -707,6 +879,7 @@ function close() {
 }
 const actions = {
   close,
+  swipe,
   play,
   remove: erase,
   export: save,
@@ -774,9 +947,25 @@ const actions = {
     s.grid = templateStyle(s.grid.template);
     refresh();
   },
+  resetSpread: () => {
+    s.spread = { ...defaults().spread, mode: "swipe", chosen: true };
+    actions.resetCrop();
+  },
+  swapSpread: (button) => {
+    swapping = !swapping;
+    button.textContent = swapping ? "取消互换" : "互换位置";
+    button.classList.toggle("accent", swapping);
+    $("spreadCount").textContent = swapping
+      ? "点选另一张照片"
+      : photos.length + " 张照片 → " + s.spread.pages + " 页";
+  },
   resetCrop: () => {
-    for (const p of photos) p[isGrid() ? "pan" : "filmPan"] = [0.5, 0.5];
+    for (const p of photos) {
+      p[inSpread(s) ? "spreadPan" : isGrid() ? "pan" : "filmPan"] = [0.5, 0.5];
+      if (inSpread(s)) p.focus = 1;
+    }
     resetView();
+    if (inSpread(s)) return refresh();
     schedule();
     remember();
   },
@@ -963,7 +1152,12 @@ function cellAt(e) {
   const b = canvas.getBoundingClientRect(),
     x = ((e.clientX - b.left) * canvas.width) / b.width,
     y = ((e.clientY - b.top) * canvas.height) / b.height;
-  const index = lastPlan.cells.findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  const index = lastPlan.views
+    ? spreadHit(lastPlan, x, y)
+    : lastPlan.cells.findIndex((r) => {
+        const [px, py] = localPoint(x, y, r);
+        return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+      });
   return { x, y, r: lastPlan.cells[index], photo: lastItems[index] };
 }
 function distance() {
@@ -985,8 +1179,18 @@ canvas.onpointerdown = (e) => {
     drag = null;
     return;
   }
+  if (lastPlan?.views && photo && swapping) {
+    choose(photos.indexOf(photo));
+    tap = drag = null;
+    return;
+  }
+  if (lastPlan?.views && photo && photo !== item() && zoom === 1) choose(photos.indexOf(photo));
   if (tap && performance.now() - tap.t < 320 && Math.hypot(x - tap.x, y - tap.y) < 35) {
     if (r?.crop) photo[r.crop] = [0.5, 0.5];
+    if (lastPlan?.views && photo) {
+      photo.focus = 1;
+      refresh();
+    }
     resetView();
     schedule();
     remember();
@@ -1008,12 +1212,13 @@ canvas.onpointermove = (e) => {
     move = [drag.move[0] + dx, drag.move[1] + dy];
     transform();
   } else if (pan) {
+    const [sx, sy] = localDelta(dx, dy, r);
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const ax = r.h * photo.aspect - r.w,
-      ay = r.w / photo.aspect - r.h;
+    const ax = Math.max(r.w, r.h * photo.aspect) * (r.focus || 1) - r.w,
+      ay = Math.max(r.h, r.w / photo.aspect) * (r.focus || 1) - r.h;
     photo[r.crop] = [
-      ax > 1 ? clamp(pan[0] - (dx * scale) / ax) : pan[0],
-      ay > 1 ? clamp(pan[1] - (dy * scale) / ay) : pan[1],
+      ax > 1 ? clamp(pan[0] - (sx * scale) / ax) : pan[0],
+      ay > 1 ? clamp(pan[1] - (sy * scale) / ay) : pan[1],
     ];
     schedule();
   }
