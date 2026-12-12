@@ -6,6 +6,8 @@
 
 ## 离线套色与导出
 
+- 顶部「排版」可直接处理当前调色结果，支持机身、印框、胶卷片边、拼图与实况切图。可在偏好中安装素材。预装素材的本地版本先在根目录运行 `python scripts/gear_pack.py`，再在 android_shell 下运行 `npm ci` 和 `npm run apk:gear`。参见 [排版与素材说明](../docs/photo-composer.md)。
+
 - 「滤镜」保留原有 65 套内置滤镜，并新增独立的「Z30 机身 (121)」分类，可搜索并在自己的照片上预览。打开 NEF 时，编辑器使用最大的有效嵌入 JPEG。 [Z30 预设 MIT 许可和上游署名](../retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
 - 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
 - Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。

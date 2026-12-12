@@ -452,6 +452,12 @@ class Session:
             raise QualityReview(result.qa)
         if fmt == "jpg":
             return jpeg(result.rgb, 96)
+        if fmt == "png":
+            pixels = np.rint(result.rgb * 255).astype(np.uint8)
+            ok, data = cv2.imencode(".png", cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR))
+            if not ok:
+                raise ValueError("PNG 编码失败")
+            return data.tobytes()
         pixels = np.rint(result.rgb*65535).astype(np.uint16)
         ok, data = cv2.imencode(".tif", cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR))
         if not ok:

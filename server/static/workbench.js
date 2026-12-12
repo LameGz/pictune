@@ -408,7 +408,23 @@ async function localDetail(x, y) {
   $("detailAfter").src = c.toDataURL();
   $("loupe").querySelector("p").textContent = "点击照片选择细节位置 · 原图像素 1:1";
 }
-async function localJpg() {
+$("openComposer").onclick = () => safeRun(async () => {
+  const { openComposer } = await import("./composer/editor.js");
+  const meta = async () => {
+    if (state.local) return ExifFrame.read((await Offline.records("originals", localPhoto.photo.id)).file);
+    return activeAsset ? json(api + "/library/assets/" + activeAsset + "/exif") : {};
+  };
+  await openComposer({
+    save: download,
+    demo: "./previews/landscape.jpg",
+    current: state && {
+      key: state.session_id + "/" + state.revision,
+      name: state.filename, meta: await meta(),
+      read: async () => state.local ? localJpg(true) : (await request(endpoint("export") + "?format=png", "POST")).blob(),
+    },
+  });
+});
+async function localJpg(forComposer = false) {
   const p = localPhoto,
     r = state.recipe,
     table = await Offline.compile(r, catalog, p.source);
@@ -426,10 +442,11 @@ async function localJpg() {
     previous = band.data.slice((top + h - 1) * c.width * 4, (top + h) * c.width * 4);
     ctx.putImageData(Offline.render(band, table, Offline.sharp(r)), 0, y - top, 0, top, c.width, h);
   }
-  const blob = await new Promise((resolve) => c.toBlob(resolve, "image/jpeg", 0.94));
-  if (!blob) throw Error("可用内存不足，无法生成原尺寸 JPG");
-  await download(blob, p.photo.name.replace(/\.[^.]+$/, "") + "-成片.jpg");
+  const blob = await new Promise((resolve) => c.toBlob(resolve, forComposer ? "image/png" : "image/jpeg", 0.94));
   c.width = c.height = 1;
+  if (!blob) throw Error("可用内存不足，无法生成原尺寸 JPG");
+  if (forComposer) return blob;
+  await download(blob, p.photo.name.replace(/\.[^.]+$/, "") + "-成片.jpg");
 }
 function showPhoto(parent, src, label, open) {
   const el = tile(parent),
@@ -766,7 +783,7 @@ async function boot() {
   $("hostUrl").value = hostBase;
   if ("serviceWorker" in navigator && !window.Capacitor?.isNativePlatform?.()) {
     try {
-      swRegistration = await navigator.serviceWorker.register("./sw.js");
+      swRegistration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
       navigator.serviceWorker.ready.then(() => ($("installStatus").textContent = "本机离线资源已就绪。"));
     } catch {
       $("installStatus").textContent = "浏览器未启用离线缓存。";

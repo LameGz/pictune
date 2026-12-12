@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'server/static/mobile/**'
+      - 'server/static/composer/**'
+      - 'scripts/gear_pack.py'
       - 'server/static/np3_browser.js'
       - 'server/static/offline_engine.js'
       - 'server/static/z30_curve.js'

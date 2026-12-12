@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from retouch_pipeline.config import RetouchConfig,ROOT,SPEC
 from retouch_pipeline.runner import FILES,generate_demo_image,run_pipeline
 from scripts.build_mobile_app import resources as pocket_resources
+from scripts.gear_pack import BUNDLED_WORKER_ASSETS, PACK, bundled_catalog
 from .studio import router as studio_router, store
 from .sync_cloud import router as sync_router
 from .z30 import router as z30_router
@@ -52,6 +53,19 @@ if origins:
 for collection in ("film_luts", "nikon_recipes"):
     app.mount("/static/assets/" + collection,
               StaticFiles(directory=ROOT/"retouch_pipeline/assets"/collection), name=collection)
+if PACK.is_file():
+    @app.get("/static/sw-assets.js")
+    def gear_worker_assets():
+        return Response(BUNDLED_WORKER_ASSETS, media_type="text/javascript")
+
+    @app.get("/static/composer/catalog.json")
+    def gear_catalog():
+        return Response(bundled_catalog(), media_type="application/json")
+
+    @app.get("/static/composer/gear.ptgear")
+    def gear_assets():
+        return FileResponse(PACK, media_type="application/octet-stream")
+
 app.mount("/static", StaticFiles(directory=ROOT/"server/static", html=True), name="static")
 slot = Semaphore(1)
 
@@ -67,7 +81,7 @@ def mobile_entry():
 @app.get("/mobile/{asset:path}")
 def mobile(asset: str):
     key = asset or "index.html"
-    data = mobile_files().get(key)
+    data = mobile_files(with_gear=PACK.is_file()).get(key)
     if data is None:
         raise HTTPException(404)
     mime = "text/javascript" if key.endswith(".js") else mimetypes.guess_type(key)[0]

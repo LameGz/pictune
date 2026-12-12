@@ -48,6 +48,12 @@
 
 ## 快速开始
 
+### 照片排版
+
+在工作台点「照片排版」，或在 Pocket 点顶部「排版」。当前成片与拍摄信息会一起带入，也可直接添加多张照片。支持 95 款机身、可编辑 EXIF 印框、25 种胶卷片边、石英日期后背、9 套拼图、3 套社交切图和实况照片。原有相框、滤镜和相机同步入口保持不变。
+
+轻量版可在「排版 → 偏好」下载或导入机身与字体素材。完全离线使用可先运行 `python scripts/gear_pack.py`，再用 `python scripts/build_mobile_app.py --with-gear` 构建。详见 [排版操作、离线素材、实况兼容性与来源说明](docs/photo-composer.md)。
+
 ### 📱 方式一：直接装安卓手机 APK（推荐，免配任何环境）
 
 1. 打开本仓库的 **[GitHub Releases 最新版本](https://github.com/LameGz/pictune/releases/latest)**，直接点击下载 **`PicTune-Pocket-Android.apk`** 并安装到安卓手机（无需登录 GitHub）。

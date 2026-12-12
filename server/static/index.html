@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="./studio.css" />
     <script defer src="./np3_browser.js"></script>
     <script defer src="./offline_engine.js"></script>
+    <script defer src="./exif_frame.js"></script>
     <script defer src="./studio.js"></script>
     <script defer src="./workbench.js"></script>
   </head>
@@ -21,6 +22,7 @@
       </div>
       <span id="photoInfo"></span>
       <nav>
+        <button id="openComposer" type="button">照片排版</button>
         <button id="mobileEntry" type="button" onclick="location.assign(location.pathname.startsWith('/static/') ? '/mobile/' : './mobile/')">📱 切换极简手机版</button>
         <div class="history">
           <button id="undo" disabled>↶ 撤销</button><button id="redo" disabled>↷ 重做</button>

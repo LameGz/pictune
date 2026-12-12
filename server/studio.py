@@ -247,15 +247,15 @@ def detail(sid: str, x: float=Query(.5,ge=0,le=1), y: float=Query(.5,ge=0,le=1))
 
 
 @router.post("/session/{sid}/export")
-def export(sid: str, format: Literal["jpg","tiff16"]="jpg"):
+def export(sid: str, format: Literal["jpg","tiff16","png"]="jpg"):
     s = session(sid)
     with s.lock, master_slot:
         try:
             data = s.export(format)
         except QualityReview as exc:
             raise HTTPException(409,dict(message=str(exc),qa=exc.report)) from None
-    ext = "jpg" if format=="jpg" else "tif"
-    return Response(data, media_type="image/jpeg" if format=="jpg" else "image/tiff",
+    ext, mime = {"jpg": ("jpg", "image/jpeg"), "png": ("png", "image/png"), "tiff16": ("tif", "image/tiff")}[format]
+    return Response(data, media_type=mime,
                     headers={"Content-Disposition":f'attachment; filename="studio-photo.{ext}"'})
 
 

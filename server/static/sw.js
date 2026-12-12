@@ -1,12 +1,22 @@
 "use strict";
+importScripts("./sw-assets.js");
 const prefix = "pictune:" + self.registration.scope + ":",
-  cacheName = prefix + "m2-v1";
+  cacheName = prefix + "composer-v2" + (self.pictuneExtraFiles.length ? "-gear" : "");
 const core = [
   "./",
   "index.html",
   "studio.css",
   "studio.js",
   "workbench.js",
+  "exif_frame.js",
+  "composer/editor.js",
+  "composer/render.js",
+  "composer/film.js",
+  "composer/media.js",
+  "composer/panels.js",
+  "composer/tiff.js",
+  "composer/editor.css",
+  "composer/catalog.json",
   "np3_browser.js",
   "offline_engine.js",
   "offline_manifest.json",
@@ -24,7 +34,7 @@ self.addEventListener("install", (event) =>
       const m = await res.json();
       const assets = [...m.film_luts, ...m.nikon_recipes, ...Object.values(m.styles)].map((a) => a.path);
       // Leave connections available for the first page and its backend health probe.
-      const files = [...core, ...assets, ...Object.values(m.samples), ...m.credits];
+      const files = [...core, ...assets, ...Object.values(m.samples), ...m.credits, ...self.pictuneExtraFiles];
       for (let index = 0; index < files.length; index += 3) {
         await cache.addAll(
           files

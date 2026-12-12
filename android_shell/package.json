@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "prepare:android": "python ../scripts/build_mobile_app.py && node prepare.mjs",
-    "apk": "npm run prepare:android && node prepare.mjs --apk"
+    "apk": "npm run prepare:android && node prepare.mjs --apk",
+    "apk:gear": "python ../scripts/build_mobile_app.py --with-gear && node prepare.mjs && node prepare.mjs --apk"
   },
   "dependencies": {
     "@capacitor/android": "6.2.1",

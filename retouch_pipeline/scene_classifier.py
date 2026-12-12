@@ -42,8 +42,10 @@ def classify(linear):
             detector = cv2.CascadeClassifier(str(Path(__file__).with_name("haarcascade_frontalface_default.xml")))
             boxes = detector.detectMultiScale(gray, 1.13, 5, minSize=(24, 24))
         else:
-            model = str(Path(__file__).with_name("face_detection_yunet_2023mar.onnx"))
-            detector = cv2.FaceDetectorYN.create(model, "", (w, h), .78)
+            # OpenCV's Windows file API can fail on non-ASCII project paths.
+            model = Path(__file__).with_name("face_detection_yunet_2023mar.onnx")
+            detector = cv2.FaceDetectorYN.create("onnx", np.frombuffer(model.read_bytes(), np.uint8),
+                                                 np.empty(0, np.uint8), (w, h), .78)
             _, found = detector.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
             if found is not None:
                 boxes = found[:, :4]

@@ -682,7 +682,22 @@ function selectSiblingLook(direction) {
   showLookToast(next._lookRow?.name || "原图");
 }
 
-async function savePhoto(style = "") {
+$("openComposer").onclick = task(async () => {
+  const { openComposer } = await import("./composer/editor.js");
+  const p = photo, r = recipe(current, true);
+  const unedited = !current && !r.brightness && !r.warmth && !p?.raw;
+  await openComposer({
+    save: saveBlob,
+    decode: async (file) => (await photoInput(file, file.name)).bitmap,
+    current: p && {
+      key: JSON.stringify([loadId, current?.id, r.strength, r.brightness, r.warmth]),
+      name: p.name, meta: p.meta, original: p.source,
+      read: () => unedited ? p.source : savePhoto("", true),
+    },
+  });
+});
+
+async function savePhoto(style = "", forComposer = false) {
   if (!photo) return;
   if (style === "gallery") style = "blur";
   if (style && !ExifFrame.styles.includes(style)) style = "";
@@ -698,7 +713,7 @@ async function savePhoto(style = "") {
       const sourceW = bitmap.width, sourceH = bitmap.height;
       let frame = ExifFrame.layout(sourceW, sourceH, style, p.meta, options);
       const pixelsOut = frame.width * frame.height;
-      const scale = Math.min(1, Math.sqrt(MAX_PIXELS / pixelsOut));
+      const scale = forComposer ? 1 : Math.min(1, Math.sqrt(MAX_PIXELS / pixelsOut));
       let imageW = Math.max(1, Math.floor(sourceW * scale));
       let imageH = Math.max(1, Math.floor(sourceH * scale));
       if (scale < 1) {
@@ -738,8 +753,9 @@ async function savePhoto(style = "") {
       } finally {
         scratch?.dispose();
       }
-      const blob = await new Promise((resolve) => out.toBlob(resolve, "image/jpeg", 0.96));
+      const blob = await new Promise((resolve) => out.toBlob(resolve, forComposer ? "image/png" : "image/jpeg", 0.96));
       if (!blob) throw Error("手机内存不足，无法导出原尺寸照片");
+      if (forComposer) return blob;
       await saveBlob(blob, p.name.replace(/\.[^.]+$/, "") + (style ? "-PicTune-EXIF.jpg" : "-PicTune.jpg"));
       toast("已保存 " + out.width + " × " + out.height + " 高清图");
     } finally {

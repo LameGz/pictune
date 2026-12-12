@@ -74,6 +74,13 @@ label,
 #mode {
   font-size: 12px;
 }
+@media (max-width: 445px) {
+  #mode { display: none; }
+  .section-buttons button { padding-inline: 9px; }
+}
+@media (max-width: 345px) {
+  .wordmark em { display: none; }
+}
 #mode:before {
   content: "";
   display: inline-block;
