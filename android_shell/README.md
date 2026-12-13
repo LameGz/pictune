@@ -4,18 +4,21 @@
 
 ## 下载 APK
 
-已发布安装包见 [GitHub Releases](https://github.com/LameGz/pictune/releases)。`v1.0.0` 包含滤镜页的四款 EXIF 相框。要试用新版「修图」首页、拼图和排版，请下载[开发分支源码](https://github.com/LameGz/pictune/tree/feat/photo-composer)并按[本地构建](#本地构建)操作。
+- 安装 **[v1.0.0 APK](https://github.com/LameGz/pictune/releases/download/v1.0.0/PicTune-Pocket-Android.apk)** 后可使用相机直传、离线调色和四款 EXIF 相框。[查看正式版本](https://github.com/LameGz/pictune/releases)
+- **新版「修图」首页、拼图和排版**已开放免费内测。下载[内测分支源码](https://github.com/LameGz/pictune/archive/refs/heads/feat/photo-composer.zip)后，可[用浏览器预览](../README.md#本地预览)或[本地构建 APK](#本地构建)。下文的操作路径以新版为准。
 
-在 [GitHub Actions 构建记录](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml) 选择成功的运行，下载 **PicTune-Pocket-Android** Artifact，解压后打开 **PicTune-Pocket-Android.apk**。安卓提示时，为当前文件管理器开启「安装未知应用」。维护者可手动运行工作流，相关代码推送到 main 时也会自动构建。云端调试签名可能随构建改变，如遇签名冲突，请先备份本机导入的配方再决定是否卸载旧版。
+维护者可以手动运行 [GitHub Actions 构建工作流](https://github.com/LameGz/pictune/actions/workflows/build-android-apk.yml)，相关代码推送到 `main` 时也会触发构建。使用构建产物时，请先核对分支与提交，选择成功的运行，下载 **PicTune-Pocket-Android** Artifact，解压后打开 **PicTune-Pocket-Android.apk**。
+
+如果系统提示需要安装权限，请按提示为打开 APK 的应用授权。云端调试签名可能随构建改变。如遇签名冲突，请先备份本机导入的配方和需要保留的作品，再决定是否卸载旧版。
 
 ## 离线套色与导出
 
-- 开发版底部有「修图」「同步」「导出」。打开「修图」可以选择照片、直接拼图、排版或浏览云创库。选照片后，点「修图首页」可以暂时离开编辑区，再点「继续修图」恢复本次调整。
-- 「修图 → 滤镜」保留原有 65 套内置滤镜，并新增独立的「Z30 机身 (121)」分类，可搜索并在自己的照片上预览。打开 NEF 时，编辑器使用最大的有效嵌入 JPEG。 [Z30 预设 MIT 许可和上游署名](../retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
+- 内测版底部有「修图」「同步」「导出」。打开「修图」可以选择照片、直接拼图、排版或浏览云创库。选照片后，点「修图首页」可以暂时离开编辑区，再点「继续修图」恢复本次调整。
+- 在「修图 → 选照片」打开照片后，滤镜栏提供 65 套内置滤镜和独立的「Z30 机身 (121)」分类，可搜索并在自己的照片上预览。打开 NEF 时，编辑器使用最大的有效嵌入 JPEG。 [Z30 预设 MIT 许可和上游署名](../retouch_pipeline/assets/z30_tone_pack/ATTRIBUTION.md)
 - 「云创库」支持搜索、分类和收藏。NP3、NCP、cube、Store / Deflate ZIP 可在断网时导入，保存在该应用的 IndexedDB。 [尼康云创署名](../retouch_pipeline/assets/nikon_cloud_pack/NOTICE.md) · [理光 GR 署名](../retouch_pipeline/assets/nikon_gr_pack/ATTRIBUTION.md) · [GlassMeter 署名及许可](../retouch_pipeline/assets/film_pack/ATTRIBUTION.md)
-- Android 10 及以上将原尺寸 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。原尺寸指打开的图像尺寸，包括来自电脑的 NEF 高清预览尺寸。
+- Android 10 及以上将导出的 JPEG 写入 `Pictures/PicTune/`，机内配方写入 `Download/PicTune/`。较早版本会弹出系统文件选择器。网页端由浏览器下载。单张修图按打开的图像尺寸处理，最终输出（含边框）超过 3600 万像素时会缩小。排版编辑器可单独选择输出宽度。
 - 「导出」中的「保存原图 JPG」保存未经滤镜处理的图像。已有 JPEG 原字节保存，NEF 保存其 JPEG 预览。修图页的「存高清图」会应用当前滤镜。
-- 在「滤镜 → 相框」选择经典白框、光影、拍立得或胶片，实时预览后用「存高清图」保存。各款均可显示日期和滤镜名，拍立得支持题词，胶片可加橙色日期。「导出 → 快门数 / EXIF 信息」显示有记录的总拍摄次数和机械快门次数。 [Nikon LensData 解码表 MIT 许可](../server/static/mobile/NikonLensData-MIT.txt)
+- 打开照片后，在「相框」选择经典白框、光影、拍立得或胶片，实时预览后用「存高清图」保存。各款均可显示日期和滤镜名，拍立得支持题词，胶片可加橙色日期。「导出 → 快门数 / EXIF 信息」显示有记录的总拍摄次数和机械快门次数。 [Nikon LensData 解码表 MIT 许可](../server/static/mobile/NikonLensData-MIT.txt)
 - 将 `PICCON01.NP3` 放入 SD 卡 `NIKON/CUSTOMPC/`，在 Z30 的「管理优化校准 → 载入/保存」中载入。这个路径只保留基础参数，Z30 会丢弃曲线。
 
 ## 照片排版与实况导出
@@ -38,7 +41,7 @@
 
 ## USB-C OTG 浏览和保存原片
 
-1. 唤醒 Z30，通过 USB-C 数据线连接支持 OTG 的手机。在「同步 → USB-C 直连拉图（Z30）」点击连接并授权。
+1. 唤醒 Z30，通过 USB-C 数据线连接支持 OTG 的手机。在「同步 → USB-C 直连拉图（Z30）」点「连接 USB-C 相机」并授权。
 2. 按拍摄日期浏览。点击卡片后，下载进度显示在同步页。JPG 使用原图，NEF 打开内嵌 JPEG。相机支持 Nikon 大预览时优先使用，否则尝试标准缩略图或原片。
 3. 卡片会合并同天同名的 JPG 和 NEF。选择导入偏好后勾选卡片，也可一键全选推荐。点「保存所选原片」可单独保留 JPG、NEF 或两者。Android 10 及以上保存到 `Pictures/PicTune/`，NEF 能否在相册里预览取决于系统。旧版 Android 使用系统文件保存对话框。
 4. USB 原片以固定大小缓冲写入应用缓存，确认完整字节数及 PTP 成功响应后才交给编辑器或系统相册。编辑或保存结束后清理临时文件。失败后可重试整张原片。
@@ -47,7 +50,7 @@ Wi-Fi 和读卡器也支持同一套挑片功能。清晰度由已读取的缩�
 
 ## USB-C OTG 写入 Z30 机身曲线
 
-1. 唤醒 Z30，用 USB-C 数据线直连支持 OTG 的 Android 手机。在「修图 → 滤镜」选好效果后点「存进 Z30」。机身预设直接采用原生曲线，其他滤镜自动转换影调，也可先用「参考图提取影调」。
+1. 唤醒 Z30，用 USB-C 数据线直连支持 OTG 的 Android 手机。打开照片，在「滤镜」选好效果后点「存进 Z30」。机身预设直接采用原生曲线，其他滤镜自动转换影调，也可先用「参考图提取影调」。
 2. 选槽位后点「USB-C 写入 Z30」，按系统提示授权。读取前推荐 C9，读取后优先推荐编号最大的空槽。占用槽位需要在面板内确认，应用把原载荷备份到 `files/z30_backups/`，写入后逐字节校验读回结果。
 3. 「高级选项」可调整名称、锐化、清晰度与饱和度，导出 `.z30`、`.bin` 或 `.NP3`，也可恢复完整曲线备份。「导出 → 管理 Z30 槽位」可直接打开高级选项。
 
