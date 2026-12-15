@@ -1,6 +1,7 @@
 """Build the same offline Pocket app for FastAPI, Pages and Capacitor (stdlib only)."""
 import argparse
 import base64
+import gzip
 import json
 from pathlib import Path
 
@@ -53,6 +54,16 @@ def resources(*, with_gear=False, compact=False):
         # films.json is a superset of the film catalog. Retain both Nikon
         # catalogs since their original category differs from the app's.
         result.pop(prefix + "catalog.json")
+        # The 121 preset records share long identical byte sequences. Compress
+        # them together without re-encoding a single camera payload.
+        key = "assets/z30_tone_pack/builtin_presets.json"
+        pack = json.loads(result[key])
+        rows = json.dumps(pack.pop("presets"), ensure_ascii=False, separators=(",", ":")).encode()
+        pack["gzipRows"] = "assets/z30_tone_pack/rows.bin"
+        result[pack["gzipRows"]] = gzip.compress(rows, mtime=0)
+        result[key] = json.dumps(pack, ensure_ascii=False, separators=(",", ":")).encode()
+        for key in ("manifest.json", "composer/catalog.json"):
+            result[key] = json.dumps(json.loads(result[key]), ensure_ascii=False, separators=(",", ":")).encode()
     worker = result["sw.js"].decode()
     # Time-based release identifier keeps old and new offline installs separate.
     version = max([Path(__file__).stat().st_mtime_ns] + [p.stat().st_mtime_ns for p in paths.values()])

@@ -100,7 +100,12 @@ def site(tmp_path_factory):
         def log_message(self, *args):
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=path)) as server:
+    # Edge opens parallel connections for the UI and offline precache. The
+    # default five pending connections can reject initial requests on Windows.
+    class PocketServer(ThreadingHTTPServer):
+        request_queue_size = 64
+
+    with PocketServer(("127.0.0.1", 0), partial(Quiet, directory=path)) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
@@ -366,7 +371,7 @@ def test_independent_slices_preserve_order_and_seam(page):
     mode(page, "collage")
     wait_paint(page, '[data-bind="grid.template"][value="slice3"]')
     downloads = []
-    page.on("download", downloads.append)
+    page.on("download", lambda item: downloads.append(item))
     button(page, "save").click()
     page.locator('[data-bind="out.width"]').select_option("1440")
     button(page, "export").click()
@@ -575,7 +580,7 @@ def test_pan_reorder_and_interrupt(page):
     page.locator('[data-bind="out.scope"][value="all"]').click()
     page.locator('[data-bind="out.width"]').select_option("4096")
     downloads = []
-    page.on("download", downloads.append)
+    page.on("download", lambda item: downloads.append(item))
     button(page, "export").click()
     button(page, "cancel").click()
     page.locator("#progress").wait_for(state="hidden")

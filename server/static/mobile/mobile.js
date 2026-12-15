@@ -40,10 +40,12 @@ const frameState = (() => {
   }
 })();
 if (frameState.style === "gallery") frameState.style = "blur";
+// Restore the last optional preset only once the user opens the frame tool.
+let deferredFrame = String(frameState.style).startsWith("qf-") ? frameState.style : "";
 if (!ExifFrame.styles.includes(frameState.style)) frameState.style = "none";
 const thumbCache = new Map(), thumbTables = new Map(), thumbQueue = [], thumbQueued = new Set();
 let thumbObserver = null, thumbWorkerQueued = false, thumbWorkerActive = false;
-let frameRaf = 0, frameCardsTimer = 0, lookToastTimer = 0, stagePress = null, frameBlur;
+let frameRaf = 0, lookToastTimer = 0, stagePress = null, frameBlur;
 const native = (name) => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins[name];
 
 function el(tag, text, className) {
@@ -193,7 +195,8 @@ function drawStrip() {
       for (const prop of ["--a", "--b", "--c"]) thumb.style.setProperty(prop, fallback.style.getPropertyValue(prop));
       const badgeText = { body: "机身", mono: "黑白", imported: "导入" }[node.dataset.kind];
       if (badgeText) node.append(el("i", badgeText, "badge"));
-      node.append(thumb, el("span", row?.name || "原图", "name"));
+      const shortName = row?.name.replace(/^(柯达|富士|伊尔福)\s*/, "");
+      node.append(thumb, el("span", shortName || "原图", "name"));
       return node;
     }),
   );
@@ -422,10 +425,7 @@ async function openPhoto(blob, name) {
       return;
     }
   }
-  const edge = Math.min(
-    850,
-    Math.ceil(document.querySelector("main").clientWidth * Math.min(1.5, devicePixelRatio)),
-  );
+  const edge = 700;
   const proxy = Offline.resized(bitmap, edge),
     ctx = proxy.getContext("2d");
   photo?.bitmap.close();
@@ -443,7 +443,7 @@ async function openPhoto(blob, name) {
   $("strength").value = 100;
   $("brightness").value = $("warmth").value = 0;
   $("amount").value = "100%";
-  $("frameTitle").value = "";
+  resetFrameMeta();
   compare(false);
   tab("filter");
   drawStrip();
@@ -494,7 +494,6 @@ function framePhotoChanged() {
   frameBlur?.scratch.dispose();
   frameBlur = undefined;
   updateFrame();
-  scheduleFrameCards();
 }
 function compare(on) {
   split = on;
@@ -522,8 +521,171 @@ async function saveBlob(blob, name) {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
 }
+const framePrefs = (() => {
+  try { return JSON.parse(localStorage.getItem("pocket-frame-options")) || {}; }
+  catch { return {}; }
+})();
+let frameGroup = "推荐", manualMeta = {}, lastPreview = 0, pendingPreview;
+const controls = ["date","filter","lcd","strip","margin","corner","blur","title"];
+const control = key => $("frame" + key[0].toUpperCase() + key.slice(1));
+const frameStars = new Set(framePrefs.stars || []);
+const metadata = { make:"品牌", model:"型号", focalLength:"焦距 mm", fNumber:"光圈", iso:"ISO", exposureTime:"快门秒数" };
+function printMeta() {
+  const meta = {...photo.meta, ...manualMeta};
+  if ($("frameEq").checked && meta.focalLength35mm && window.FocalEq) {
+    const eq = FocalEq.equivalentFor(meta.focalLength, photo.meta.focalLength, meta.focalLength35mm);
+    if (eq) meta.focalLength = eq;
+  }
+  return meta;
+}
+function resetFrameMeta() {
+  manualMeta = {};
+  $("frameEq").checked = false;
+  clearTimeout(pendingPreview);
+  $("frameExif").replaceChildren(...Object.entries(metadata).map(([key,label]) => {
+    const input = el("input");
+    input.placeholder = label;
+    input.setAttribute("aria-label", label);
+    input.dataset.frameExif = key;
+    input.value = photo.meta[key] ?? "";
+    input.oninput = () => {
+      const value = input.value.trim();
+      manualMeta[key] = ["model","make"].includes(key) ? value : Number(value) || 0;
+      updateFrame();
+    };
+    return input;
+  }));
+  syncFrameControls();
+  drawFrameCards();
+}
 function persistFrameState() {
-  localStorage.setItem("pocket-frame", JSON.stringify(frameState));
+  const {style} = frameState;
+  const defaults = Frames.defaults(style);
+  framePrefs[style] = Object.fromEntries(controls.filter(key => frameState[key] !== defaults[key])
+    .map(key => [key,frameState[key]]));
+  framePrefs.stars = [...frameStars];
+  localStorage.setItem("pocket-frame-options", JSON.stringify(framePrefs));
+  localStorage.setItem("pocket-frame", JSON.stringify({style}));
+}
+function toggleSettings(show) {
+  $("frameSettings").hidden = !show;
+  $("frameCards").hidden = show;
+  $("frameTune").setAttribute("aria-expanded", String(show));
+  $("frameTune").textContent = show ? "样式" : "参数";
+}
+function syncFrameControls() {
+  const {style} = frameState;
+  const row = Frames.find(style);
+  const fields = Frames.fields(style);
+  $("frameStyle").value = style;
+  $("frameOptions").hidden = !row;
+  $("frameName").textContent = row?.name || "";
+  $("frameStar").setAttribute("aria-pressed", String(frameStars.has(style)));
+  $("frameStar").textContent = frameStars.has(style) ? "已收藏" : "收藏";
+  for (const key of controls) {
+    const input = control(key);
+    (input.closest("label") || input).hidden = !fields[key];
+    if (input.type === "checkbox") input.checked = frameState[key];
+    else input.value = frameState[key];
+  }
+  const useExif = fields.exif && (!fields.strip || frameState.strip);
+  $("frameExif").hidden = !useExif;
+  $("frameAvatar").parentElement.hidden = !fields.avatar;
+  $("frameEq").parentElement.hidden = !(useExif && photo?.meta.focalLength35mm > 0 && photo.meta.focalLength > 0);
+  $("frameTune").hidden = !Object.values(fields).some(Boolean);
+  $("save").classList.toggle("framed", !!row);
+  $("save").dataset.frameLabel = row?.name || "";
+}
+function setFrameStyle(style) {
+  deferredFrame = "";
+  if (style === "gallery") style = "blur";
+  if (!Frames.find(style)) style = "none";
+  Object.assign(frameState, Frames.defaults(style), framePrefs[style], {style});
+  if (style !== "none") framePrefs.recent = [style, ...(framePrefs.recent || []).filter(id => id !== style)].slice(0,5);
+  persistFrameState();
+  toggleSettings(false);
+  syncFrameControls();
+  if (split) compare(false);
+  updateFrame();
+  drawFrameCards();
+  $("frameCards").querySelector('[aria-checked=true]')?.scrollIntoView({block:"nearest"});
+}
+function drawFrameCards() {
+  const query = $("frameSearch").value.trim().toLowerCase();
+  const {items,groups,find} = Frames;
+  let rows = items;
+  if (query) rows = items.filter(r => (r.name + groups[r.group] + (r.preset?.templateTag || "")).toLowerCase().includes(query));
+  else if (frameGroup === "最近") rows = (framePrefs.recent || []).map(find).filter(Boolean);
+  else if (frameGroup === "收藏") rows = items.filter(r => frameStars.has(r.id));
+  else if (frameGroup === "推荐") {
+    const m = photo?.meta || {};
+    const group = m.iso >= 1600 ? 3 : m.focalLength >= 50 ? 2 : m.model || m.make ? 1 : 0;
+    const suggested = items.filter(r => r.preset && r.group === group).slice(0,6);
+    // Keep the native buttons in place when the lazy bundle finishes loading.
+    rows = [...items.filter(r => !r.preset), ...suggested];
+  } else if (frameGroup !== "全部") rows = items.filter(r => groups[r.group] === frameGroup);
+  if (!query && ["全部","推荐"].includes(frameGroup)) rows = [{id:"none", name:"无边框"}, ...rows];
+  for (const b of $("toolFrame").querySelectorAll("[data-group]"))
+    b.setAttribute("aria-pressed", String(!query && b.dataset.group === frameGroup));
+  $("frameCards").replaceChildren(...rows.map(({id,name}) => {
+    const node = button(name, () => setFrameStyle(id));
+    node.dataset.frame = id;
+    node.setAttribute("role","radio");
+    node.setAttribute("aria-checked", String(id === frameState.style));
+    return node;
+  }));
+  if (!rows.length) $("frameCards").append(el("small",query ? "没有匹配的相框" : "这里还没有相框"));
+}
+function initFrames() {
+  const legacy = {...frameState};
+  Object.assign(frameState, Frames.defaults(frameState.style), framePrefs[frameState.style] || legacy);
+  for (const name of Frames.groups) {
+    const node = el("button",name);
+    node.dataset.group = name;
+    $("frameGroups").append(node);
+  }
+  for (const b of $("toolFrame").querySelectorAll("[data-group]")) b.onclick = () => {
+    frameGroup = b.dataset.group;
+    $("frameSearch").value = "";
+    toggleSettings(false);
+    drawFrameCards();
+    $("frameCards").scrollTop = 0;
+  };
+  $("frameSearch").oninput = () => { toggleSettings(false); drawFrameCards(); };
+  $("frameStar").onclick = () => {
+    const id = frameState.style;
+    if (frameStars.has(id)) frameStars.delete(id); else frameStars.add(id);
+    persistFrameState();
+    syncFrameControls();
+    drawFrameCards();
+  };
+  $("frameTune").onclick = () => toggleSettings($("frameSettings").hidden);
+  $("frameEq").onchange = () => updateFrame();
+  $("frameAvatar").onchange = task(async () => {
+    const file = $("frameAvatar").files[0];
+    if (!file) return;
+    const image = new Image();
+    image.src = URL.createObjectURL(file);
+    try { await image.decode(); window.__qfsAvatarImg = image; updateFrame(); }
+    finally { URL.revokeObjectURL(image.src); }
+  });
+  for (const key of controls) {
+    const input = control(key);
+    input.oninput = () => {
+      frameState[key] = input.type === "checkbox" ? input.checked : input.type === "range" ? +input.value : input.value;
+      if (key === "strip") syncFrameControls();
+      if (input.type === "range") throttlePreview(updateFrame);
+      else updateFrame();
+    };
+    input.onchange = () => { clearTimeout(pendingPreview); persistFrameState(); updateFrame(); };
+  }
+  $("frameStyle").onchange = () => setFrameStyle($("frameStyle").value);
+  syncFrameControls();
+  drawFrameCards();
+}
+function throttlePreview(fn) {
+  clearTimeout(pendingPreview);
+  pendingPreview = setTimeout(() => { lastPreview = performance.now(); fn(); }, Math.max(0, 92 - performance.now() + lastPreview));
 }
 function frameOptions(look) {
   return {
@@ -536,29 +698,6 @@ function frameOptions(look) {
 function cleanLookName(look) {
   return typeof look?.name === "string" ? look.name : "";
 }
-function syncFrameControls() {
-  $("frameStyle").value = frameState.style;
-  $("frameDate").checked = frameState.date;
-  $("frameFilter").checked = frameState.filter;
-  $("frameLcd").checked = frameState.lcd;
-  for (const card of document.querySelectorAll("#frameCards [data-frame]"))
-    card.setAttribute("aria-checked", String(card.dataset.frame === frameState.style));
-  $("frameOptions").hidden = frameState.style === "none";
-  $("frameLcdChip").hidden = frameState.style !== "film";
-  $("frameTitle").hidden = frameState.style !== "polaroid";
-  $("save").classList.toggle("framed", frameState.style !== "none");
-  $("save").dataset.frameLabel = ExifFrame.labels[frameState.style] || "";
-}
-function setFrameStyle(style) {
-  if (style === "gallery") style = "blur";
-  if (!ExifFrame.styles.includes(style)) style = "none";
-  frameState.style = style;
-  persistFrameState();
-  syncFrameControls();
-  updateFrame();
-  scheduleFrameCards();
-  if (style !== "none" && split) compare(false);
-}
 function setTool(name) {
   if (!["looks", "frame", "adjust"].includes(name)) name = "looks";
   $("toolbar").dataset.active = name;
@@ -567,7 +706,16 @@ function setTool(name) {
   $("toolLooks").hidden = name !== "looks";
   $("toolFrame").hidden = name !== "frame";
   $("toolAdjust").hidden = name !== "adjust";
-  if (name === "frame") scheduleFrameCards();
+  if (name === "frame") task(async () => {
+    await Frames.load();
+    if (deferredFrame) {
+      const id = deferredFrame;
+      deferredFrame = "";
+      if (Frames.find(id)) setFrameStyle(id);
+    }
+    syncFrameControls();
+    drawFrameCards();
+  })();
 }
 function updateFrame(source) {
   cancelAnimationFrame(frameRaf);
@@ -593,7 +741,20 @@ function drawFramePreview(source) {
     $("stage").classList.remove("framed");
     return;
   }
-  const frame = ExifFrame.layout(width, height, style, photo.meta, frameOptions(current));
+  const preset = Frames.find(style)?.preset;
+  if (preset) {
+    try {
+      Frames.render(image, canvas, preset, printMeta(), frameState);
+      canvas.hidden = false;
+      $("stage").classList.add("framed");
+    } catch (error) {
+      canvas.hidden = true;
+      $("stage").classList.remove("framed");
+      toast("相框绘制失败 · " + error.message);
+    }
+    return;
+  }
+  const frame = ExifFrame.layout(width, height, style, printMeta(), frameOptions(current));
   canvas.width = frame.width;
   canvas.height = frame.height;
   const ctx = canvas.getContext("2d");
@@ -614,46 +775,6 @@ function drawFramePreview(source) {
   }
   canvas.hidden = false;
   $("stage").classList.add("framed");
-}
-function frameCardSource() {
-  if (photo) return Offline.resized($("graded"), 160);
-  const canvas = Offline.canvas(144, 96);
-  const ctx = canvas.getContext("2d");
-  const gradient = ctx.createLinearGradient(0, 0, 144, 96);
-  gradient.addColorStop(0, "#8f6f52");
-  gradient.addColorStop(.52, "#c4bd91");
-  gradient.addColorStop(1, "#324b57");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 144, 96);
-  return canvas;
-}
-function drawFrameCards() {
-  const source = frameCardSource();
-  if (!source?.width) return;
-  const scale = 160 / Math.max(source.width, source.height);
-  const width = Math.max(1, Math.round(source.width * scale));
-  const height = Math.max(1, Math.round(source.height * scale));
-  for (const card of document.querySelectorAll("#frameCards [data-frame]")) {
-    const style = card.dataset.frame;
-    const frame = ExifFrame.layout(width, height, style, photo?.meta || {}, frameOptions(current));
-    const canvas = card.querySelector("canvas");
-    canvas.width = frame.width;
-    canvas.height = frame.height;
-    const ctx = canvas.getContext("2d");
-    const scratch = ExifFrame.paintBackground(ctx, width, height, style, frame, { backdrop: source });
-    try {
-      ctx.drawImage(source, frame.x, frame.y, width, height);
-      ExifFrame.paint(ctx, width, height, style, frame, scratch, { backdrop: source });
-      canvas.dataset.ready = "1";
-    } finally {
-      scratch?.dispose();
-    }
-  }
-  source.width = source.height = 1;
-}
-function scheduleFrameCards() {
-  clearTimeout(frameCardsTimer);
-  if (!$("toolFrame").hidden) frameCardsTimer = setTimeout(drawFrameCards, 250);
 }
 function outOpened() {
   $("saveOriginal").disabled = !photo;
@@ -717,7 +838,9 @@ const launchComposer = task(async (mode) => {
 async function savePhoto(style = "", forComposer = false) {
   if (!photo) return;
   if (style === "gallery") style = "blur";
-  if (style && !ExifFrame.styles.includes(style)) style = "";
+  const preset = Frames.find(style)?.preset;
+  const nativeStyle = preset ? "none" : style;
+  const meta = printMeta(), settings = {...frameState};
   $("save").disabled = true;
   try {
     const p = photo, selected = current,
@@ -728,21 +851,21 @@ async function savePhoto(style = "", forComposer = false) {
     try {
       const table = selected?.z30 ? null : await Offline.compile(r, catalog);
       const sourceW = bitmap.width, sourceH = bitmap.height;
-      let frame = ExifFrame.layout(sourceW, sourceH, style, p.meta, options);
+      let frame = ExifFrame.layout(sourceW, sourceH, nativeStyle, meta, options);
       const pixelsOut = frame.width * frame.height;
       const scale = forComposer ? 1 : Math.min(1, Math.sqrt(MAX_PIXELS / pixelsOut));
       let imageW = Math.max(1, Math.floor(sourceW * scale));
       let imageH = Math.max(1, Math.floor(sourceH * scale));
       if (scale < 1) {
-        frame = ExifFrame.layout(imageW, imageH, style, p.meta, options);
+        frame = ExifFrame.layout(imageW, imageH, nativeStyle, meta, options);
         while (frame.width * frame.height > MAX_PIXELS) {
           if (imageW >= imageH) imageW--; else imageH--;
-          frame = ExifFrame.layout(imageW, imageH, style, p.meta, options);
+          frame = ExifFrame.layout(imageW, imageH, nativeStyle, meta, options);
         }
       }
       out = Offline.canvas(frame.width, frame.height);
       const ctx = out.getContext("2d", { willReadFrequently: true });
-      const scratch = ExifFrame.paintBackground(ctx, imageW, imageH, style, frame, { backdrop: $("graded") });
+      const scratch = ExifFrame.paintBackground(ctx, imageW, imageH, nativeStyle, frame, { backdrop: $("graded") });
       try {
         // Limit temporary memory to a strip, with one neighbouring row for sharpening.
         for (let y = 0; y < sourceH; y += 256) {
@@ -766,9 +889,15 @@ async function savePhoto(style = "", forComposer = false) {
           }
           strip.width = strip.height = 1;
         }
-        ExifFrame.paint(ctx, imageW, imageH, style, frame, scratch, { backdrop: $("graded") });
+        ExifFrame.paint(ctx, imageW, imageH, nativeStyle, frame, scratch, { backdrop: $("graded") });
       } finally {
         scratch?.dispose();
+      }
+      if (preset) {
+        const framed = Offline.canvas(1, 1);
+        Frames.render(out, framed, preset, meta, settings, true);
+        out.width = out.height = 1;
+        out = framed;
       }
       const blob = await new Promise((resolve) => out.toBlob(resolve, forComposer ? "image/png" : "image/jpeg", 0.96));
       if (!blob) throw Error("手机内存不足，无法导出原尺寸照片");
@@ -1209,6 +1338,10 @@ async function init() {
     previewGrids(),
     response("assets/z30_tone_pack/builtin_presets.json").then((r) => r.json()),
   ]);
+  if (bodyPack.gzipRows) {
+    const packed = await response(bodyPack.gzipRows);
+    bodyPack.presets = await new Response(packed.body.pipeThrough(new DecompressionStream("gzip"))).json();
+  }
   for (const row of bodyPack.presets) {
     const payload = Z30Curve.fromBase64(row.payload);
     z30Presets.push({ id: "z30-" + row.id, name: row.name, name_en: row.cam,
@@ -1277,13 +1410,7 @@ document.querySelectorAll("[data-sample]").forEach(
       await openPhoto(await (await response("samples/" + name)).blob(), name);
     })),
 );
-$("split").onclick = () => {
-  if (!split && frameState.style !== "none") {
-    toast("带相框时不支持分屏");
-    return;
-  }
-  compare(!split);
-};
+$("split").onclick = () => compare(!split);
 $("stage").oncontextmenu = (e) => e.preventDefault();
 $("stage").onpointerdown = (e) => {
   e.currentTarget.setPointerCapture(e.pointerId);
@@ -1291,7 +1418,7 @@ $("stage").onpointerdown = (e) => {
   if (split) moveDivider(e);
   else {
     $("before").hidden = false;
-    if (frameState.style !== "none") updateFrame($("before"));
+    $("stage").classList.add("holding");
   }
 };
 $("stage").onpointermove = (e) => {
@@ -1315,33 +1442,18 @@ $("stage").onpointerup = (e) => {
 };
 $("stage").onlostpointercapture = () => {
   stagePress = null;
+  $("stage").classList.remove("holding");
   compare(split);
   if (!split) updateFrame();
 };
-let frame;
-for (const key of ["strength", "brightness", "warmth"])
+for (const key of ["strength", "brightness", "warmth"]) {
+  $(key).onchange = () => { clearTimeout(pendingPreview); task(render)(); };
   $(key).oninput = () => {
     $("amount").value = $("strength").value + "%";
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(task(render));
+    throttlePreview(task(render));
   };
+}
 $("save").onclick = task(() => savePhoto(frameState.style === "none" ? "" : frameState.style));
-for (const key of ["frameDate", "frameFilter", "frameLcd"]) $(key).onchange = () => {
-  frameState.date = $("frameDate").checked;
-  frameState.filter = $("frameFilter").checked;
-  frameState.lcd = $("frameLcd").checked;
-  persistFrameState();
-  updateFrame();
-  scheduleFrameCards();
-};
-$("frameTitle").oninput = () => {
-  updateFrame();
-  scheduleFrameCards();
-};
-$("frameStyle").onchange = () => setFrameStyle($("frameStyle").value);
-document.querySelectorAll("#frameCards [data-frame]").forEach((card) => {
-  card.onclick = () => setFrameStyle(card.dataset.frame);
-});
 document.querySelectorAll("#toolbar [data-tool]").forEach((button) => {
   button.onclick = () => setTool(button.dataset.tool);
 });
@@ -1380,8 +1492,7 @@ $("ptpRefresh").onclick = task(() => refreshPtp());
 $("ptpMore").onclick = task(() => refreshPtp(ptpOffset));
 document.addEventListener("DOMContentLoaded", () => {
   setTool("looks");
-  syncFrameControls();
-  drawFrameCards();
+  initFrames();
   if (location.hash === "#sync") tab("sync");
   task(init)();
 });

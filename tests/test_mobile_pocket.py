@@ -94,7 +94,12 @@ def pocket(tmp_path_factory):
     class Quiet(SimpleHTTPRequestHandler):
         def log_message(self, *args):
             pass
-    with ThreadingHTTPServer(("127.0.0.1",0),partial(Quiet,directory=root)) as httpd:
+    # Edge opens parallel connections for the UI and offline precache. The
+    # default five pending connections can reject initial requests on Windows.
+    class PocketServer(ThreadingHTTPServer):
+        request_queue_size = 64
+
+    with PocketServer(("127.0.0.1",0),partial(Quiet,directory=root)) as httpd:
         worker = Thread(target=httpd.serve_forever,daemon=True)
         worker.start()
         try:
@@ -450,3 +455,96 @@ def test_connected_pocket_album_and_usb(pocket, tmp_path, monkeypatch):
             server.should_exit=True
             thread.join(10)
 
+
+
+def test_darkroom_frames_offline(page):
+    for width in (320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        for tab in ("sync", "out", "filter", "library", "filter"):
+            page.locator(f'[data-tab="{tab}"]').click()
+            assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.locator('[data-sample="street"]').click()
+    page.wait_for_selector("#graded[data-filter]")
+    assert page.evaluate("typeof window.__render") == "undefined"
+    page.locator('[data-tool="frame"]').click()
+    page.wait_for_function("window.QF_PRESETS?.length === 91")
+    assert page.locator("#frameGroups button").all_inner_texts() == [
+        "留白白框", "参数水印", "光影模糊", "胶片复古", "票根邮票", "杂志拼贴", "艺术质感", "署名头像"]
+    seen = []
+    for group in page.locator("#frameGroups button").all():
+        group.click()
+        seen.extend(page.locator("#frameCards button").evaluate_all("bs => bs.map(b=>b.dataset.frame)"))
+    assert len(set(seen)) == len(seen) == 95
+    assert not page.locator("#frameCards canvas").count()
+    page.locator("#frameSearch").fill("浮影白框")
+    page.locator("#frameCards button").click()
+    page.locator("#frameStar").click()
+    page.locator("#frameTune").click()
+    assert not page.locator("#frameStrip").is_checked()
+    assert page.locator("#frameBlur").is_hidden()
+    assert page.locator("#frameEq").is_hidden()
+    page.locator("#frameTune").click()
+    page.locator('[data-group="收藏"]').click()
+    assert page.locator("#frameCards button").all_inner_texts() == ["浮影白框"]
+    page.locator('[data-group="全部"]').click()
+    for style in ["classic", "film", "blur", "polaroid", "qf-参数横条", "qf-背景模糊-经典"]:
+        page.locator(f'[data-frame="{style}"]').click()
+    page.locator('[data-group="最近"]').click()
+    assert page.locator("#frameCards button").count() == 5
+    page.locator("#frameTune").click()
+    assert page.locator("#frameBlur").is_visible()
+    page.locator("#frameBlur").fill("78")
+    assert page.evaluate("""() => JSON.parse(localStorage.getItem("pocket-frame-options"))["qf-背景模糊-经典"]""") == {"blur": 78}
+    assert page.locator("#frameLcd").is_hidden()
+    for width in (320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth && stage.offsetHeight >= innerHeight/2")
+    page.evaluate("""() => {
+      window.calls = 0;
+      const render = window.__render;
+      window.__render = (a,b) => { if (a.displayMax > 700) calls++; return render(a,b); };
+    }""")
+    name, data = download(page, "#save")
+    assert name.endswith("-EXIF.jpg") and page.evaluate("calls") == 1
+    with Image.open(io.BytesIO(data)) as img:
+        assert img.width >= 960 and img.height >= 640
+    page.reload()
+    page.wait_for_selector("body[data-ready]")
+    page.locator('[data-sample="street"]').click()
+    page.locator('[data-tool="frame"]').click()
+    page.wait_for_function("Frames.items.length === 95")
+    page.wait_for_function("frameState.style === 'qf-背景模糊-经典' && frameState.blur === 78")
+    page.locator('[data-group="收藏"]').click()
+    assert page.locator("#frameCards button").all_inner_texts() == ["浮影白框"]
+
+
+def test_frame_exif_reset_and_all_renderers(page):
+    exif = Image.Exif()
+    exif[0x0110] = "TEST Z30"
+    exif[0x8769] = {0x920A: 35, 0xA405: 53}
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 400), "#368b91").save(buf, "JPEG", exif=exif)
+    page.locator("#photoFile").set_input_files({"name":"camera.jpg", "mimeType":"image/jpeg", "buffer":buf.getvalue()})
+    page.wait_for_selector("#graded[data-filter]")
+    page.locator('[data-tool="frame"]').click()
+    page.wait_for_function("Frames.items.length === 95")
+    assert page.locator('[data-frame="qf-参数横条"]').count() == 1
+    assert page.evaluate("Frames.find(document.querySelector('[data-frame^=qf-]').dataset.frame).group") == 1
+    page.locator('[data-frame="classic"]').click()
+    page.locator("#frameTune").click()
+    page.locator("#frameEq").check()
+    assert page.evaluate("printMeta().focalLength") == 53
+    page.locator('[data-frame-exif=model]').fill("Manual")
+    page.locator('[data-frame-exif=focalLength]').fill("70")
+    assert page.evaluate("printMeta().focalLength") == 106
+    page.locator("#photoFile").set_input_files(ROOT / "server/static/mobile/samples/street.jpg")
+    page.wait_for_function("photo.name === 'street.jpg'")
+    assert page.locator("#frameEq").is_hidden()
+    assert page.evaluate("!printMeta().model && !printMeta().focalLength")
+    assert page.evaluate("""() => {
+      const c = document.createElement('canvas');
+      return Frames.items.filter(r=>r.preset).every(({id,preset})=>{
+        Frames.render($('graded'), c, preset, {}, Frames.defaults(id));
+        return c.width && c.height && c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v);
+      });
+    }""")

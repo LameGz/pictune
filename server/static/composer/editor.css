@@ -2,30 +2,26 @@
 [hidden],dialog:not([open]) { display:none!important }
 dialog { padding:0; border:0; color:var(--fg); background:var(--bg); font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; overscroll-behavior:contain }
 #desk {
-  --bg:#1b1c1f; --base:#101113; --fg:#f5f3ed; --dim:#acadb3; --line:#37383d; --soft:#28292e; --accent:#f0c790;
-  --ink:#21190f; --hot:#ffb06d; color-scheme:dark;
+  --bg:#161614; --base:#0E0E0D; --fg:#ECE9E2; --dim:#8A877F; --line:#252523; --soft:#242421; --accent:#ECE9E2;
+  --ink:#0E0E0D; --hot:#E0482A; color-scheme:dark;
   margin:0; width:100%; height:100%; max-width:none; max-height:none; overflow:hidden;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   display:grid; grid-template-columns:clamp(184px,17vw,246px) minmax(0,1fr) clamp(318px,26vw,386px);
   grid-template-rows:66px minmax(0,1fr); grid-template-areas:"tools tools tools" "library stage settings";
-}
-#desk.pocket {
-  --bg:#141816; --base:#0b0d0c; --fg:#f2f1ea; --dim:#a6afa9; --line:#29302c; --soft:#212824;
-  --accent:#d8ecc4; --ink:#142016;
 }
 #desk[data-theme=light] {
   --bg:#fbfaf6; --base:#ebe9e5; --fg:#24221f; --dim:#615e59; --line:#dedbd4; --soft:#f3f1ec;
   --accent:#875128; --ink:#fff; --hot:#a34313; color-scheme:light;
 }
 dialog::backdrop { background:#080b09bd }
-button,input,select { min-width:0; padding:8px 11px; border-radius:8px; border:1px solid var(--line);
+button,input,select { min-width:0; padding:8px 11px; border-radius:6px; border:1px solid var(--line);
   background:var(--soft); color:var(--fg); font:inherit; line-height:1.25; accent-color:var(--accent) }
 input,select { width:100%; background:var(--base) }
 input[type=checkbox] { width:18px; height:18px; margin:0 }
 input[type=range],input[type=color] { padding:0; border:0; background:transparent }
 input[type=color] { height:32px; cursor:pointer }
 input[type=range] { margin:0 }
-button { cursor:pointer; font-size:13px; white-space:nowrap; flex-shrink:0; transition:background .14s,border-color .14s }
+button { cursor:pointer; font-size:13px; white-space:nowrap; flex-shrink:0; transition:transform 160ms ease-out }
 button:disabled { opacity:.36; cursor:default }
 button:hover:enabled { border-color:var(--dim) }
 button.accent,.tabs button[aria-pressed=true] { color:var(--ink); background:var(--accent); font-weight:650 }
@@ -38,7 +34,7 @@ a { color:var(--accent) }
 .row,#tools,#stageTools,#actions,.exif { display:flex; align-items:center; gap:8px }
 .row { justify-content:space-between; margin:9px 0 }
 #tools { grid-area:tools; padding:0 18px; border-bottom:1px solid var(--line); position:relative }
-#tools strong { font:italic 600 23px Georgia,serif; margin-left:10px; letter-spacing:-.5px }
+#tools strong { font:600 20px system-ui,sans-serif; margin-left:10px; letter-spacing:-.5px }
 #tools strong i { color:var(--accent); font:500 14px "Microsoft YaHei",sans-serif; letter-spacing:2px }
 #tools [data-do=prefs] { margin-left:auto }
 #tools .accent { padding-inline:22px }
@@ -109,10 +105,10 @@ details[open] summary { margin-bottom:13px }
 h4 { display:flex; gap:12px; align-items:center; margin:15px 0 4px; font-weight:600; font-size:13px; letter-spacing:.06em }
 h4:after { content:""; height:1px; flex:1; background:var(--line) }
 .install { padding:8px 12px; margin:8px 0; background:var(--soft); border-radius:9px }
-#panel { width:400px; max-width:94vw; max-height:88dvh; padding:14px 20px 18px; border-radius:18px; border:1px solid var(--line) }
+#panel { width:400px; max-width:94vw; max-height:88dvh; padding:14px 20px 18px; border-radius:6px; border:1px solid var(--line) }
 #panel h3 { font-size:18px; margin:0 }
 #toast,#progress { position:absolute; left:50%; bottom:10%; transform:translateX(-50%); background:var(--fg); color:var(--base);
-  padding:11px 18px; border-radius:12px; z-index:5; width:max-content; max-width:90%; box-shadow:0 6px 30px #0004; overflow-wrap:anywhere }
+  padding:11px 18px; border-radius:6px; z-index:5; width:max-content; max-width:90%; box-shadow:0 6px 30px #0004; overflow-wrap:anywhere }
 #toast { pointer-events:none }
 #progress { display:flex; align-items:center; gap:14px }
 .busy>:not(#progress,#toast) { pointer-events:none }
@@ -129,7 +125,7 @@ h4:after { content:""; height:1px; flex:1; background:var(--line) }
   #controls { padding-inline:12px }
 }
 @media (max-width:715px) {
-  #desk { grid-template-columns:minmax(0,1fr); grid-template-rows:94px minmax(160px,1.22fr) 70px minmax(0,1fr); grid-template-areas:"tools" "stage" "library" "settings" }
+  #desk { grid-template-columns:minmax(0,1fr); grid-template-rows:108px minmax(160px,1.22fr) 100px minmax(0,1fr); grid-template-areas:"tools" "stage" "library" "settings" }
   #tools { padding:6px 12px 50px }
   #tools strong { display:block; font-size:16px; margin-left:0 }
   #tools .accent { padding-inline:12px }
@@ -162,12 +158,12 @@ h4:after { content:""; height:1px; flex:1; background:var(--line) }
   #empty .mark { display:none }
 }
 @media (max-width:570px) and (max-height:520px), (max-width:360px) and (min-height:521px) {
-  #desk { grid-template-columns:100%; grid-template-rows:52px minmax(105px,1fr) 60px minmax(72px,1fr); grid-template-areas:"tools" "stage" "library" "settings" }
+  #desk { grid-template-columns:100%; grid-template-rows:52px minmax(105px,1fr) 100px minmax(72px,1fr); grid-template-areas:"tools" "stage" "library" "settings" }
   #tools { gap:2px }
   #empty p { display:none }
 }
 @media (max-width:715px) and (min-height:521px) {
-  #desk.empty { grid-template-rows:94px minmax(205px,1fr) 0 minmax(130px,1.12fr) }
+  #desk.empty { grid-template-rows:108px minmax(205px,1fr) 0 minmax(130px,1.12fr) }
   #desk.empty #library { display:none }
   #desk.empty #stage { padding:10px 12px }
   #example { height:clamp(94px,22svh,260px); margin-bottom:12px }
@@ -178,4 +174,20 @@ h4:after { content:""; height:1px; flex:1; background:var(--line) }
 }
 @media (max-height:520px) {
   #example { display:none }
+}
+
+#desk.pocket { --line:rgba(255,255,255,.08); font-variant-numeric:tabular-nums }
+.pocket :is(button,summary,select,input:not([type=checkbox],[type=color])) { min-height:44px }
+.pocket :is([data-exif],output,input[type=number]) { font-family:ui-monospace,monospace }
+.pocket button { min-width:44px }
+.pocket button:active { transform:scale(.98) }
+#desk.pocket #modes button[aria-pressed=true] { background:transparent; color:var(--fg); box-shadow:inset 0 -2px var(--hot) }
+
+@media (max-width:715px) and (min-height:521px) {
+  #desk.pocket #modes { position:absolute; bottom:4px; left:12px; transform:none; width:calc(100% - 24px); background:none }
+  #desk.pocket #tools { padding:6px 12px 56px }
+  #desk.pocket { grid-template-rows:108px minmax(120px,1.22fr) 100px minmax(0,1fr) }
+  #desk.pocket.empty { grid-template-rows:108px minmax(190px,1fr) 0 minmax(120px,1fr) }
+  .pocket #actions { gap:4px }
+  .pocket .exif input[type=text] { flex:1; min-width:0 }
 }

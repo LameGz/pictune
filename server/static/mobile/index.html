@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0d0c" />
+    <meta name="theme-color" content="#0E0E0D" />
     <title>PicTune Pocket · 修图与拼图</title>
     <link rel="icon" href="icon.svg" />
     <link rel="manifest" href="manifest.json" />
@@ -13,14 +13,15 @@
     <script defer src="z30_curve.js"></script>
     <script defer src="exif_frame.js"></script>
     <script defer src="cull_engine.js"></script>
+    <script defer src="frame_bridge.js"></script>
     <script defer src="mobile.js"></script>
     <script defer src="sync_album.js"></script>
     <script defer src="z30_writer.js"></script>
   </head>
   <body>
     <header>
-      <button id="toStart" type="button" hidden>‹ 修图首页</button>
-      <span class="wordmark"><img src="icon.svg" width="29" height="29" alt="" /> PicTune <em>Pocket</em></span>
+      <button id="toStart" type="button" hidden>‹ 首页</button>
+      <span class="wordmark">PicTune <span>Pocket</span></span>
       <span id="mode">离线暗房</span>
     </header>
     <main>
@@ -29,7 +30,7 @@
         <div id="editActions" role="group" aria-label="修图功能">
           <button id="choose" type="button" aria-label="选照片">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            <span><strong>选照片</strong><small>相册或读卡器</small></span>
+            <span><strong>选照片</strong><b>打开照片</b></span>
           </button>
           <button id="openCollage" type="button" aria-label="拼图">
             <span class="prints" aria-hidden="true">
@@ -49,7 +50,7 @@
         </div>
         <div id="welcome">
           <button id="resumeEdit" type="button" hidden>继续修图 <span></span> ›</button>
-          <h2>用样片试试</h2>
+          <h2>样片 <small>CONTACT SHEET</small></h2>
           <div id="samples">
             <button data-sample="landscape" type="button"><img src="samples/landscape.jpg" alt="" />风光</button
             ><button data-sample="portrait" type="button"><img src="samples/portrait.jpg" alt="" />人像</button
@@ -85,19 +86,31 @@
             </div>
           </div>
           <div id="toolFrame" class="tool-panel" hidden>
-            <div id="frameCards" role="radiogroup" aria-label="相框样式">
-              <button type="button" role="radio" data-frame="none" aria-checked="true"><canvas width="120" height="160"></canvas><span>无边框</span></button>
-              <button type="button" role="radio" data-frame="classic" aria-checked="false"><canvas width="120" height="160"></canvas><span>经典白框</span></button>
-              <button type="button" role="radio" data-frame="blur" aria-checked="false"><canvas width="120" height="160"></canvas><span>光影</span></button>
-              <button type="button" role="radio" data-frame="polaroid" aria-checked="false"><canvas width="120" height="160"></canvas><span>拍立得</span></button>
-              <button type="button" role="radio" data-frame="film" aria-checked="false"><canvas width="120" height="160"></canvas><span>胶片</span></button>
+            <div class="frame-nav">
+              <button data-group="推荐" aria-pressed="true">推荐<small>（按EXIF）</small></button>
+              <button data-group="全部">全部</button><button data-group="最近">最近</button><button data-group="收藏">收藏</button>
+              <input type="search" id="frameSearch" aria-label="搜索相框" placeholder="搜索" />
             </div>
+            <div class="rail" id="frameGroups"></div>
             <div id="frameOptions" hidden>
-              <label class="chip"><input id="frameDate" type="checkbox" checked /><span>日期</span></label>
-              <label class="chip"><input id="frameFilter" type="checkbox" checked /><span>滤镜名</span></label>
-              <label class="chip" id="frameLcdChip" hidden><input id="frameLcd" type="checkbox" /><span>橙色日期</span></label>
+              <button id="frameStar" aria-pressed="false">收藏</button>
+              <button id="frameTune" aria-expanded="false">参数</button>
+              <span id="frameName"></span>
             </div>
-            <input id="frameTitle" type="text" maxlength="24" placeholder="写一句话（可选）" aria-label="拍立得题词" hidden />
+            <div id="frameSettings" hidden>
+              <label><input id="frameDate" type="checkbox" />日期</label>
+              <label><input id="frameFilter" type="checkbox" />滤镜名</label>
+              <label id="frameLcdChip"><input id="frameLcd" type="checkbox" />橙色日期</label>
+              <label><input id="frameStrip" type="checkbox" />参数条</label>
+              <label><input id="frameEq" type="checkbox" />35mm 等效焦距</label>
+              <label>边距<input id="frameMargin" type="range" min=".4" max="2" step=".05" /></label>
+              <label>圆角<input id="frameCorner" type="range" min="0" max="200" /></label>
+              <label>模糊<input id="frameBlur" type="range" min="0" max="100" /></label>
+              <input id="frameTitle" type="text" maxlength="40" placeholder="题词或签名" aria-label="题词或签名" />
+              <label>选择头像<input id="frameAvatar" type="file" accept="image/*" /></label>
+              <div id="frameExif"></div>
+            </div>
+            <div id="frameCards" role="radiogroup" aria-label="相框样式"></div>
             <input type="hidden" id="frameStyle" value="none" />
           </div>
           <div id="toolAdjust" class="tool-panel" hidden>
@@ -161,7 +174,7 @@
                 <label>端口 <input id="ptpPort" type="number" inputmode="numeric" min="1" max="65535" value="15740" required /></label>
               </div>
             </details>
-            <button id="ptpConnectButton" class="primary wide">连接 Z30 相机</button>
+            <button id="ptpConnectButton" class="wide">连接 Z30 相机</button>
           </form>
           <p id="ptpStatus" role="status">未连接</p>
           <div id="ptpConnected" hidden>
@@ -182,11 +195,11 @@
           </div>
         </section>
         <h2>手机与读卡器</h2>
-        <button id="batch" class="primary wide" type="button">从手机 / USB-C 读卡器选图</button>
+        <button id="batch" class="wide" type="button">从手机 / USB-C 读卡器选图</button>
         <div id="localCull"></div>
         <div id="localAlbum"></div>
         <details id="computerSync" class="computer-sync">
-          <summary>💻 连接家里电脑</summary>
+          <summary>连接家里电脑</summary>
           <form id="connect">
             <label for="host">电脑局域网或 Tailscale 地址</label
             ><input type="url" id="host" placeholder="http://192.168.1.20:8891" /><button>测试连接</button>
